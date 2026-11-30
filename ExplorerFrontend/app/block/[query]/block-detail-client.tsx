@@ -16,8 +16,21 @@ import {
   truncateHash,
   formatPlanckAdaptive,
   formatNumberWithCommas,
+  hexToBigInt,
   hexToNumber,
+  NATIVE_UNIT,
 } from '../../lib/helpers';
+import { slotAtTimestamp } from '../../lib/chainTiming';
+import { useChainTiming } from '../../lib/useChainTiming';
+import { isRecord } from '../../lib/guards';
+import {
+  formatShorToQuanta,
+  formatWeiCompact,
+  isBeaconBlockTelemetry,
+  parseBlockWithdrawals,
+  sumBigIntStrings,
+  type BeaconBlockTelemetry,
+} from '../../lib/explorerTelemetry';
 import Breadcrumbs from '../../components/Breadcrumbs';
 import DetailRow from '../../components/DetailRow';
 import CopyButton from '../../components/CopyButton';
@@ -50,6 +63,8 @@ function BackToBlocksLink(): JSX.Element | null {
 
 type Block = {
   baseFeePerGas: string;
+  baseFeeBurnedWei?: string;
+  priorityTipsWei?: string;
   gasLimit: string;
   gasUsed: string;
   hash: string;
@@ -63,6 +78,8 @@ type Block = {
     from: string;
     to: string;
     value: string;
+    status?: string;
+    revertReason?: string;
   }>;
   transactionsRoot: string;
   extraData: string;
@@ -114,6 +131,7 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
   }
 
   const blockNum = parseInt(blockNumber);
+  const { data: chainTiming } = useChainTiming();
 
   // Live confirmations (= currentLatest - thisBlock). Polled via the
   // shared /latestblock endpoint (5s server cache). Stops at
@@ -138,6 +156,31 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
     return Math.max(0, latest - blockNum);
   })();
 
+  const blockTimestampSec = blockData
+    ? typeof blockData.timestamp === 'string' && blockData.timestamp.startsWith('0x')
+      ? parseInt(blockData.timestamp, 16)
+      : parseInt(blockData.timestamp, 10)
+    : Number.NaN;
+  const beaconSlot = Number.isSafeInteger(blockTimestampSec)
+    ? slotAtTimestamp(blockTimestampSec, chainTiming ?? null)
+    : null;
+
+  const slotTelemetryQuery = useQuery<BeaconBlockTelemetry | null>({
+    queryKey: ['beacon-slot-telemetry', beaconSlot],
+    queryFn: async () => {
+      if (beaconSlot === null) return null;
+      try {
+        const res = await axios.get<unknown>(`${config.handlerUrl}/beacon/slot/${beaconSlot}/telemetry`);
+        return isBeaconBlockTelemetry(res.data) ? res.data : null;
+      } catch {
+        return null;
+      }
+    },
+    enabled: beaconSlot !== null,
+    retry: false,
+  });
+  const slotTelemetry = slotTelemetryQuery.data ?? null;
+
   useEffect(() => {
     if (!isValidBlockId) return;
     const fetchBlock = async (): Promise<void> => {
@@ -147,8 +190,17 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
         const block = response.data?.block?.result;
         if (!block) throw new Error('Invalid block data received');
 
+        const blockRecord: Record<string, unknown> = isRecord(block) ? block : {};
         setBlockData({
           baseFeePerGas: block.baseFeePerGas || '0x0',
+          baseFeeBurnedWei:
+            typeof blockRecord.baseFeeBurnedWei === 'string'
+              ? blockRecord.baseFeeBurnedWei
+              : undefined,
+          priorityTipsWei:
+            typeof blockRecord.priorityTipsWei === 'string'
+              ? blockRecord.priorityTipsWei
+              : undefined,
           gasLimit: block.gasLimit || '0x0',
           gasUsed: block.gasUsed || '0x0',
           hash: block.hash || '',
@@ -244,6 +296,25 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
       ? parseInt(blockData.timestamp, 16)
       : parseInt(blockData.timestamp);
 
+  const gasUsedBig = hexToBigInt(blockData.gasUsed);
+  const gasLimitBig = hexToBigInt(blockData.gasLimit);
+  const gasUtilPct =
+    gasLimitBig > BigInt(0)
+      ? Math.min(100, Number((gasUsedBig * BigInt(1000)) / gasLimitBig) / 10)
+      : 0;
+  const blockWithdrawals = parseBlockWithdrawals(blockData.withdrawals);
+  const totalWithdrawalsShor = sumBigIntStrings(blockWithdrawals.map((w) => w.amount));
+  const [baseFeeVal, baseFeeUnit] = formatPlanckAdaptive(blockData.baseFeePerGas);
+  const [burnedVal, burnedUnit] = formatWeiCompact(blockData.baseFeeBurnedWei);
+  const [tipsVal, tipsUnit] = formatWeiCompact(blockData.priorityTipsWei);
+  const syncPct =
+    slotTelemetry && slotTelemetry.syncCommitteeSize > 0
+      ? Math.min(
+          100,
+          (slotTelemetry.syncParticipationCount / slotTelemetry.syncCommitteeSize) * 100
+        )
+      : null;
+
   return (
     <main className="py-4 sm:py-6 lg:py-8" aria-labelledby="block-heading">
       <Breadcrumbs
@@ -260,42 +331,39 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
       {/* Block Details Card */}
       <section aria-labelledby="block-heading" className="card overflow-hidden mb-6">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-border">
-          <div className="flex items-center gap-3">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="h-6 w-6 text-accent"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9"
-              />
-            </svg>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6 border-b border-border">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-accent/10 border border-accent/20 text-accent">
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9"
+                />
+              </svg>
+            </div>
             <h1 id="block-heading" className="section-title">
               Block #{formatNumberWithCommas(hexToNumber(blockData.number).toString())}
             </h1>
-            {/* Block 0 is the chain's genesis block: flag it so the all-zero
-                parent hash below reads as expected rather than broken. */}
             {blockNum === 0 && <Badge variant="brand">Genesis</Badge>}
-            {/* Live depth: surfaces how settled this block is. "Latest"
-                when we're looking at the head, otherwise "N
-                confirmations". Hidden until the first /latestblock
-                response arrives so we don't flash a stale value. */}
             {liveConfirmations !== null && (
               <Badge
                 variant={
                   liveConfirmations === 0
-                    ? 'info'
+                    ? 'quantum'
                     : liveConfirmations >= TERMINAL_CONFIRMATIONS
                       ? 'success'
                       : 'neutral'
                 }
+                dot
               >
                 {liveConfirmations === 0
                   ? 'Latest'
@@ -307,17 +375,69 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
             {blockNum > 0 && (
               <Link
                 href={`/block/${blockNum - 1}`}
-                className="px-3 py-1.5 rounded-lg bg-surface border border-border text-text-secondary text-sm hover:border-accent transition-colors"
+                aria-label="Previous block"
+                className="px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-text-secondary text-sm hover:border-accent hover:text-text-primary transition-colors"
               >
                 &larr;
               </Link>
             )}
             <Link
               href={`/block/${blockNum + 1}`}
-              className="px-3 py-1.5 rounded-lg bg-surface border border-border text-text-secondary text-sm hover:border-accent transition-colors"
+              aria-label="Next block"
+              className="px-3 py-1.5 rounded-lg bg-surface-2 border border-border text-text-secondary text-sm hover:border-accent hover:text-text-primary transition-colors"
             >
               &rarr;
             </Link>
+          </div>
+        </div>
+
+        {/* Summary KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-4 sm:px-6 pt-4 sm:pt-5">
+          <div className="well p-3">
+            <div className="kpi-label mb-1">Transactions</div>
+            <div className="font-display text-lg font-semibold text-text-primary tabular-nums">
+              {blockData.transactions.length.toLocaleString('en-US')}
+            </div>
+            <p className="text-[11px] font-mono text-text-muted mt-0.5">
+              Size {formatNumberWithCommas(hexToNumber(blockData.size).toString())} B
+            </p>
+          </div>
+          <div className="well p-3">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="kpi-label">Gas Used</span>
+              <span className="font-mono text-[11px] text-quantum tabular-nums">
+                {gasUtilPct.toFixed(1)}%
+              </span>
+            </div>
+            <div className="font-mono text-sm font-semibold text-text-primary tabular-nums truncate">
+              {formatNumberWithCommas(hexToNumber(blockData.gasUsed).toString())}
+            </div>
+            <div className="meter-track mt-1.5">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-accent to-quantum"
+                style={{ width: `${gasUtilPct > 0 ? Math.max(2, gasUtilPct) : 0}%` }}
+              />
+            </div>
+          </div>
+          <div className="well p-3">
+            <div className="kpi-label mb-1">Fee Burn / Tips</div>
+            <div className="font-mono text-sm font-semibold text-accent tabular-nums truncate">
+              {burnedVal} <span className="text-[11px] text-text-muted font-normal">{burnedUnit} burned</span>
+            </div>
+            <p className="text-[11px] font-mono text-quantum mt-0.5 truncate">
+              {tipsVal} {tipsUnit} tips
+            </p>
+          </div>
+          <div className="well p-3">
+            <div className="kpi-label mb-1">Withdrawals</div>
+            <div className="font-display text-lg font-semibold text-quantum tabular-nums">
+              {blockWithdrawals.length.toLocaleString('en-US')}
+            </div>
+            <p className="text-[11px] font-mono text-text-muted mt-0.5 truncate">
+              {blockWithdrawals.length > 0
+                ? `${formatShorToQuanta(totalWithdrawalsShor)} ${NATIVE_UNIT}`
+                : 'None in block'}
+            </p>
           </div>
         </div>
 
@@ -330,8 +450,6 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
             </div>
           </DetailRow>
           <DetailRow label="Parent Hash" mono>
-            {/* Genesis has no parent: same guard as the prev-block arrow
-                above, an unlinked all-zero hash beats a link to block -1. */}
             {blockNum > 0 ? (
               <Link
                 href={`/block/${blockNum - 1}`}
@@ -349,23 +467,49 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
               (<TimeDisplay timestamp={blockData.timestamp} />)
             </span>
           </DetailRow>
+          {blockData.miner && (
+            <DetailRow label="Fee Recipient" mono>
+              <Link
+                href={`/address/${blockData.miner}`}
+                className="text-accent hover:text-accent-hover transition-colors break-all"
+              >
+                {blockData.miner}
+              </Link>
+            </DetailRow>
+          )}
           <DetailRow label="Transactions">{blockData.transactions?.length ?? 0}</DetailRow>
           <DetailRow label="Gas Used">
-            {formatNumberWithCommas(hexToNumber(blockData.gasUsed).toString())}
+            <span className="font-mono">
+              {formatNumberWithCommas(hexToNumber(blockData.gasUsed).toString())}
+            </span>
+            <span className="text-text-muted ml-2 text-xs font-mono">
+              ({gasUtilPct.toFixed(1)}% of {formatNumberWithCommas(hexToNumber(blockData.gasLimit).toString())})
+            </span>
           </DetailRow>
           <DetailRow label="Gas Limit">
-            {formatNumberWithCommas(hexToNumber(blockData.gasLimit).toString())}
+            <span className="font-mono">
+              {formatNumberWithCommas(hexToNumber(blockData.gasLimit).toString())}
+            </span>
           </DetailRow>
           <DetailRow label="Base Fee">
-            {(() => {
-              const [val, unit] = formatPlanckAdaptive(blockData.baseFeePerGas);
-              return (
-                <>
-                  {val} {unit}
-                </>
-              );
-            })()}
+            <span className="font-mono">
+              {baseFeeVal} {baseFeeUnit}
+            </span>
           </DetailRow>
+          {(blockData.baseFeeBurnedWei || blockData.priorityTipsWei) && (
+            <DetailRow label="EIP-1559 Fees">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                <span className="chip">
+                  <span className="text-text-muted">Burned:</span>
+                  <span className="text-accent">{burnedVal} {burnedUnit}</span>
+                </span>
+                <span className="chip">
+                  <span className="text-text-muted">Priority Tips:</span>
+                  <span className="text-quantum">{tipsVal} {tipsUnit}</span>
+                </span>
+              </div>
+            </DetailRow>
+          )}
           <PreferenceDetails
             key={blockData.hash}
             className="group mt-3 rounded-lg border border-border p-3"
@@ -384,6 +528,11 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
             <DetailRow label="Receipts Root" mono>
               {blockData.receiptsRoot}
             </DetailRow>
+            {blockData.withdrawalsRoot && (
+              <DetailRow label="Withdrawals Root" mono>
+                {blockData.withdrawalsRoot}
+              </DetailRow>
+            )}
             {blockData.extraData && blockData.extraData !== '0x' && (
               <DetailRow label="Extra Data" mono>
                 {blockData.extraData}
@@ -392,6 +541,168 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
           </PreferenceDetails>
         </div>
       </section>
+
+      {/* Beacon Consensus Telemetry Card */}
+      {slotTelemetry && (
+        <section aria-labelledby="beacon-telemetry-heading" className="card overflow-hidden mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-4 border-b border-border">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2
+                id="beacon-telemetry-heading"
+                className="text-[15px] font-display font-semibold text-text-primary"
+              >
+                Beacon Consensus Telemetry
+              </h2>
+              <Badge variant="quantum" dot>
+                Slot #{slotTelemetry.slot.toLocaleString('en-US')}
+              </Badge>
+              <Link href={`/epoch/${slotTelemetry.epoch}`}>
+                <Badge variant="neutral">Epoch {slotTelemetry.epoch.toLocaleString('en-US')}</Badge>
+              </Link>
+            </div>
+            <Link
+              href={`/validators/${slotTelemetry.proposerIndex}`}
+              className="chip hover:border-accent/50 hover:text-accent font-mono text-xs transition-colors"
+            >
+              Proposer #{slotTelemetry.proposerIndex}
+            </Link>
+          </div>
+          <div className="p-4 sm:p-6 space-y-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="well p-3">
+                <div className="kpi-label mb-1">Sync Participation</div>
+                <div className="font-mono text-sm font-semibold text-quantum tabular-nums">
+                  {slotTelemetry.syncParticipationCount} / {slotTelemetry.syncCommitteeSize}
+                  {syncPct !== null && (
+                    <span className="text-xs text-text-muted font-normal ml-1.5">
+                      ({syncPct.toFixed(1)}%)
+                    </span>
+                  )}
+                </div>
+                {syncPct !== null && (
+                  <div className="meter-track mt-1.5">
+                    <div
+                      className="h-full rounded-full bg-quantum"
+                      style={{ width: `${syncPct}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="well p-3">
+                <div className="kpi-label mb-1">Attestations</div>
+                <div className="font-display text-lg font-semibold text-text-primary tabular-nums">
+                  {slotTelemetry.attestationCount.toLocaleString('en-US')}
+                </div>
+              </div>
+              <div className="well p-3">
+                <div className="kpi-label mb-1">Deposits / Exits</div>
+                <div className="font-mono text-sm font-semibold text-text-primary tabular-nums">
+                  {slotTelemetry.depositCount} deposits / {slotTelemetry.voluntaryExitCount} exits
+                </div>
+              </div>
+              <div className="well p-3">
+                <div className="kpi-label mb-1">Block Graffiti</div>
+                <div
+                  className="font-mono text-xs text-text-primary truncate"
+                  title={slotTelemetry.graffiti}
+                >
+                  {slotTelemetry.graffitiText || (
+                    <span className="text-text-muted">Empty</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {slotTelemetry.proposerRewardTotal && (
+              <div className="well p-3 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                <span className="text-text-muted uppercase tracking-wider text-[11px]">
+                  Proposer Consensus Rewards
+                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-quantum font-semibold">
+                    Total: {formatShorToQuanta(slotTelemetry.proposerRewardTotal)} {NATIVE_UNIT}
+                  </span>
+                  {slotTelemetry.proposerRewardAttestations && (
+                    <span className="text-text-secondary">
+                      Attestations: {formatShorToQuanta(slotTelemetry.proposerRewardAttestations)}
+                    </span>
+                  )}
+                  {slotTelemetry.proposerRewardSyncAggregate && (
+                    <span className="text-text-secondary">
+                      Sync: {formatShorToQuanta(slotTelemetry.proposerRewardSyncAggregate)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Block Withdrawals Card */}
+      {blockWithdrawals.length > 0 && (
+        <section aria-labelledby="block-withdrawals-heading" className="card overflow-hidden mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-4 border-b border-border">
+            <div className="flex items-center gap-2">
+              <h2
+                id="block-withdrawals-heading"
+                className="text-[15px] font-display font-semibold text-text-primary"
+              >
+                Beacon Withdrawals ({blockWithdrawals.length})
+              </h2>
+              <Badge variant="quantum" dot>
+                {formatShorToQuanta(totalWithdrawalsShor)} {NATIVE_UNIT}
+              </Badge>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border/50">
+                  <th className="table-header">Index</th>
+                  <th className="table-header">Validator</th>
+                  <th className="table-header">Recipient</th>
+                  <th className="table-header text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {blockWithdrawals.map((w) => {
+                  const idxNum = hexToNumber(w.index);
+                  const valIdx = hexToNumber(w.validatorIndex);
+                  return (
+                    <tr key={w.index} className="table-row">
+                      <td className="px-4 sm:px-6 py-3 font-mono text-xs text-text-secondary tabular-nums">
+                        #{idxNum.toLocaleString('en-US')}
+                      </td>
+                      <td className="px-4 sm:px-6 py-3">
+                        <Link
+                          href={`/validators/${valIdx}`}
+                          className="chip hover:border-accent/50 hover:text-accent font-mono text-xs transition-colors"
+                        >
+                          Validator #{valIdx}
+                        </Link>
+                      </td>
+                      <td className="px-4 sm:px-6 py-3">
+                        <Link
+                          href={`/address/${w.address}`}
+                          className="text-text-secondary hover:text-accent font-mono text-xs transition-colors"
+                          title={w.address}
+                        >
+                          <AddressText address={w.address} />
+                        </Link>
+                      </td>
+                      <td className="px-4 sm:px-6 py-3 text-right font-mono text-xs sm:text-sm text-text-primary tabular-nums whitespace-nowrap">
+                        {formatShorToQuanta(w.amount)}{' '}
+                        <span className="text-text-muted text-xs">{NATIVE_UNIT}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* Transactions Table */}
       <section aria-labelledby="block-txs-heading" className="card overflow-hidden">
@@ -430,19 +741,27 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
                 {blockData.transactions.map((tx) => {
                   const [amount, unit] = formatAmount(tx.value);
                   const activity = txActivity[tx.hash];
+                  const txReverted = tx.status === '0x0' || Boolean(tx.revertReason);
                   return (
                     <tr
                       key={tx.hash}
                       className="border-b border-border/30 last:border-b-0 hover:bg-surface-3 transition-colors"
                     >
                       <td className="px-4 sm:px-6 py-3">
-                        <Link
-                          href={`/tx/${tx.hash}`}
-                          className="text-accent hover:text-accent-hover hover:underline font-mono text-xs"
-                          title={tx.hash}
-                        >
-                          {truncateHash(tx.hash, 10, 6)}
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={`/tx/${tx.hash}`}
+                            className="text-accent hover:text-accent-hover hover:underline font-mono text-xs"
+                            title={tx.hash}
+                          >
+                            {truncateHash(tx.hash, 10, 6)}
+                          </Link>
+                          {txReverted && (
+                            <span title={tx.revertReason || 'Transaction reverted'}>
+                              <Badge variant="error">Reverted</Badge>
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 sm:px-6 py-3 hidden sm:table-cell">
                         <Link

@@ -1,9 +1,14 @@
-import { epochAtTimestamp, isChainTiming, fetchChainTiming } from './chainTiming';
+import { epochAtTimestamp, slotAtTimestamp, isChainTiming, fetchChainTiming } from './chainTiming';
 import { epochsToDays } from './helpers';
 
 const timing = { slotsPerEpoch: 8, secondsPerSlot: 60, genesisTime: 1790582760 };
 
-it('derives chain epochs from timestamps across missed execution blocks', () => {
+it('derives chain slots and epochs from timestamps across missed execution blocks', () => {
+  expect(slotAtTimestamp(timing.genesisTime, timing)).toBe(0);
+  expect(slotAtTimestamp(timing.genesisTime + 7 * 60, timing)).toBe(7);
+  expect(slotAtTimestamp(timing.genesisTime + 8 * 60, timing)).toBe(8);
+  expect(slotAtTimestamp(timing.genesisTime + 1, timing)).toBeNull();
+  expect(slotAtTimestamp(timing.genesisTime, null)).toBeNull();
   expect(epochAtTimestamp(timing.genesisTime, timing)).toBe(0);
   expect(epochAtTimestamp(timing.genesisTime + 7 * 60, timing)).toBe(0);
   expect(epochAtTimestamp(timing.genesisTime + 8 * 60, timing)).toBe(1);

@@ -14,6 +14,9 @@ import InternalPanel from './panels/internal-panel';
 import TokenTransfersPanel from './panels/token-transfers-panel';
 import TokensPanel from './panels/tokens-panel';
 import NftsPanel from './panels/nfts-panel';
+import ApprovalsPanel from './panels/approvals-panel';
+import WithdrawalsPanel from './panels/withdrawals-panel';
+import ContractLogsPanel from './panels/contract-logs-panel';
 import { setUrlParams } from '../../lib/use-url-param';
 
 /**
@@ -41,8 +44,17 @@ import { setUrlParams } from '../../lib/use-url-param';
  *     mirroring it into useState + an effect would.
  */
 
-const TAB_KEYS = ['transactions', 'internal', 'token-transfers', 'tokens', 'nfts'] as const;
-type TabKey = (typeof TAB_KEYS)[number];
+const ALL_TAB_KEYS = [
+  'transactions',
+  'internal',
+  'token-transfers',
+  'tokens',
+  'nfts',
+  'approvals',
+  'withdrawals',
+  'events',
+] as const;
+type TabKey = (typeof ALL_TAB_KEYS)[number];
 
 const TAB_LABEL: Record<TabKey, string> = {
   transactions: 'Transactions',
@@ -50,10 +62,13 @@ const TAB_LABEL: Record<TabKey, string> = {
   'token-transfers': 'Token Transfers',
   tokens: 'Tokens (QRC-20)',
   nfts: 'NFTs',
+  approvals: 'Approvals',
+  withdrawals: 'Withdrawals',
+  events: 'Events',
 };
 
-const parseTabKey = (raw: string | null): TabKey => {
-  if (raw && isOneOf(raw, TAB_KEYS)) {
+const parseTabKey = (raw: string | null, visibleKeys: readonly TabKey[]): TabKey => {
+  if (raw && isOneOf(raw, visibleKeys)) {
     return raw;
   }
   return 'transactions';
@@ -135,11 +150,17 @@ interface AddressTabsProps {
    *  transactions plus their true totals); seeds the shared poll. The same
    *  object LiveAddressStats receives. */
   initialAggregate: AddressAggregateResponse;
+  /** True when the address hosts deployed contract bytecode. Shows the Events tab. */
+  isContract?: boolean;
+  /** Verified ABI passed to the indexed contract event log decoder. */
+  contractAbi?: string;
 }
 
 export default function AddressTabs({
   address,
   initialAggregate,
+  isContract = false,
+  contractAbi,
 }: AddressTabsProps): JSX.Element {
   const searchParams = useSearchParams();
 
@@ -150,6 +171,14 @@ export default function AddressTabs({
   // Per-address reset is free: the parent (address-view) passes
   // key={addressSegment}, remounting this component on address change.
   const { data } = useAddressAggregate(address, initialAggregate);
+
+  const visibleTabKeys = useMemo<readonly TabKey[]>(
+    () =>
+      isContract
+        ? ALL_TAB_KEYS
+        : ALL_TAB_KEYS.filter((key) => key !== 'events'),
+    [isContract]
+  );
 
   // Normalize gas fields to hex the same way the server page does so the CSV
   // export sees a consistent row shape. Rows that already carry a server-set
@@ -168,7 +197,7 @@ export default function AddressTabs({
   const internalt = data?.internal_transactions_by_address ?? [];
   const internalTransactionsCount = data?.internal_transactions_count;
 
-  const activeTab = parseTabKey(searchParams?.get('tab') ?? null);
+  const activeTab = parseTabKey(searchParams?.get('tab') ?? null, visibleTabKeys);
 
   // Lazy mount: each tab the user has visited stays in the React tree
   // (just hidden) so its panel-local state (filter, pagination, fetched
@@ -197,6 +226,9 @@ export default function AddressTabs({
   const [tokenTransfersTotal, setTokenTransfersTotal] = useState<number | null>(null);
   const [tokensCount, setTokensCount] = useState<number | null>(null);
   const [nftsCount, setNftsCount] = useState<number | null>(null);
+  const [approvalsCount, setApprovalsCount] = useState<number | null>(null);
+  const [withdrawalsCount, setWithdrawalsCount] = useState<number | null>(null);
+  const [eventsCount, setEventsCount] = useState<number | null>(null);
 
   const badge = (key: TabKey): string | null => {
     switch (key) {
@@ -204,7 +236,7 @@ export default function AddressTabs({
         return transactionsCount.toLocaleString('en-US');
       case 'internal':
         // Honest server-side count when the handler provides it; unbadged
-        // (rather than a clipped .length) against older handlers.
+        // against older handlers.
         return typeof internalTransactionsCount === 'number'
           ? internalTransactionsCount.toLocaleString('en-US')
           : null;
@@ -214,6 +246,12 @@ export default function AddressTabs({
         return tokensCount === null ? null : String(tokensCount);
       case 'nfts':
         return nftsCount === null ? null : String(nftsCount);
+      case 'approvals':
+        return approvalsCount === null ? null : approvalsCount.toLocaleString('en-US');
+      case 'withdrawals':
+        return withdrawalsCount === null ? null : withdrawalsCount.toLocaleString('en-US');
+      case 'events':
+        return eventsCount === null ? null : eventsCount.toLocaleString('en-US');
     }
   };
 
@@ -228,14 +266,14 @@ export default function AddressTabs({
         withPanelIds
         activeKey={activeTab}
         onSelect={setTab}
-        tabs={TAB_KEYS.map((key) => ({
+        tabs={visibleTabKeys.map((key) => ({
           key,
           label: TAB_LABEL[key],
           badge: badge(key),
         }))}
       />
 
-      <div className="overflow-hidden rounded-xl border border-border">
+      <div className="overflow-hidden rounded-2xl border border-border shadow-card">
         {isPanelMounted('transactions') && (
           <div
             role="tabpanel"
@@ -292,6 +330,40 @@ export default function AddressTabs({
             hidden={activeTab !== 'nfts'}
           >
             <NftsPanel address={address} onLoaded={setNftsCount} />
+          </div>
+        )}
+        {isPanelMounted('approvals') && (
+          <div
+            role="tabpanel"
+            id="tabpanel-approvals"
+            aria-labelledby="tab-approvals"
+            hidden={activeTab !== 'approvals'}
+          >
+            <ApprovalsPanel address={address} onLoaded={setApprovalsCount} />
+          </div>
+        )}
+        {isPanelMounted('withdrawals') && (
+          <div
+            role="tabpanel"
+            id="tabpanel-withdrawals"
+            aria-labelledby="tab-withdrawals"
+            hidden={activeTab !== 'withdrawals'}
+          >
+            <WithdrawalsPanel address={address} onLoaded={setWithdrawalsCount} />
+          </div>
+        )}
+        {isContract && isPanelMounted('events') && (
+          <div
+            role="tabpanel"
+            id="tabpanel-events"
+            aria-labelledby="tab-events"
+            hidden={activeTab !== 'events'}
+          >
+            <ContractLogsPanel
+              address={address}
+              abi={contractAbi}
+              onLoaded={setEventsCount}
+            />
           </div>
         )}
       </div>

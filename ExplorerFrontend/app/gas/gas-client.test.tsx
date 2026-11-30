@@ -22,13 +22,42 @@ it.each([null, 60])('renders available gas data with block timing %s', (avgBlock
     lastGasLimitHex: '0x100000',
     gasPriceHistogram: [],
   });
-  client.setQueryData(['gas-history', '24h'], { range: '24h', data: [] });
+  client.setQueryData(['gas-history', '24h'], {
+    range: '24h',
+    data: [
+      {
+        blockNumber: 41,
+        timestamp: 1796065000,
+        gasUsed: '0x5208',
+        gasLimit: '0x100000',
+        baseFeePerGas: '0x7',
+        baseFeeBurnedWei: '147000',
+        priorityTipsWei: '21000',
+        txCount: 1,
+      },
+      {
+        blockNumber: 42,
+        timestamp: 1796065060,
+        gasUsed: '0x5208',
+        gasLimit: '0x100000',
+        baseFeePerGas: '0x7',
+        baseFeeBurnedWei: '147000',
+        priorityTipsWei: '42000',
+        txCount: 2,
+      },
+    ],
+  });
   try {
     const html = renderToStaticMarkup(<QueryClientProvider client={client}><GasClient /></QueryClientProvider>);
     expect(html).toContain('Avg Gas Price');
     expect(html).toContain('1.00 Shor');
     expect(html).toContain('Mempool Size');
     expect(html).toContain('>7<');
+    expect(html).toContain('Base Fee Burned (24h)');
+    expect(html).toContain('294,000 Planck');
+    expect(html).toContain('Priority Tips (24h)');
+    expect(html).toContain('63,000 Planck');
+    expect(html).toContain('Base Fee Burn vs Priority Tips per Block');
     expect(html).toMatch(avgBlockTimeSec === null ? /Avg Block Time<\/p><p[^>]*>-<\/p>/ : /Avg Block Time<\/p><p[^>]*>60\.0s<\/p>/);
   } finally {
     client.clear();

@@ -25,9 +25,15 @@ export async function fetchChainTiming(signal?: AbortSignal): Promise<ChainTimin
 }
 
 // Execution timestamps identify beacon slots even after missed proposals.
-export function epochAtTimestamp(timestamp: number, timing: ChainTiming | null): number | null {
+export function slotAtTimestamp(timestamp: number, timing: ChainTiming | null): number | null {
   if (!timing || !isChainTiming(timing) || !Number.isSafeInteger(timestamp)) return null;
   const elapsed = timestamp - timing.genesisTime;
   if (elapsed < 0 || elapsed % timing.secondsPerSlot !== 0) return null;
-  return Math.floor(elapsed / timing.secondsPerSlot / timing.slotsPerEpoch);
+  return elapsed / timing.secondsPerSlot;
+}
+
+export function epochAtTimestamp(timestamp: number, timing: ChainTiming | null): number | null {
+  const slot = slotAtTimestamp(timestamp, timing);
+  if (slot === null || !timing) return null;
+  return Math.floor(slot / timing.slotsPerEpoch);
 }

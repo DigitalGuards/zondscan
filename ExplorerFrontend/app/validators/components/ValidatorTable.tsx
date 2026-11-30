@@ -4,7 +4,13 @@ import AddressText from '../../components/AddressText';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
-import { epochsToDays, formatValidatorBalance, withdrawalCredentialsToAddress } from '../../lib/helpers';
+import { epochsToDays, formatValidatorBalance, NATIVE_UNIT, withdrawalCredentialsToAddress } from '../../lib/helpers';
+import {
+  computeBalanceDeltaShor,
+  formatBeaconStatusLabel,
+  formatShorToQuanta,
+  parseBigIntQuantity,
+} from '../../lib/explorerTelemetry';
 import { setUrlParams, useUrlParam, useUrlIntParam } from '../../lib/use-url-param';
 import Badge from '../../components/Badge';
 
@@ -13,8 +19,11 @@ interface Validator {
   publicKeyHex: string;
   withdrawalCredentialsHex?: string;
   status: string;
+  beaconStatus?: string;
   age: number;
   stakedAmount: string;
+  balance?: string;
+  inactivityScore?: number;
   isActive: boolean;
 }
 
@@ -24,7 +33,7 @@ interface ValidatorTableProps {
   timing?: ChainTiming | null;
 }
 
-type SortField = 'index' | 'age' | 'stakedAmount' | 'status';
+type SortField = 'index' | 'age' | 'stakedAmount' | 'balance' | 'inactivityScore' | 'status';
 type SortDirection = 'asc' | 'desc';
 
 const statusOrder: Record<string, number> = {
@@ -41,6 +50,8 @@ function parseSortField(value: string): SortField {
     case 'index':
     case 'age':
     case 'stakedAmount':
+    case 'balance':
+    case 'inactivityScore':
     case 'status':
       return value;
     default:
@@ -177,8 +188,18 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
             comparison = -1;
           }
           break;
+        case 'balance': {
+          const aBal = parseBigIntQuantity(a.balance ?? a.stakedAmount) ?? BigInt(0);
+          const bBal = parseBigIntQuantity(b.balance ?? b.stakedAmount) ?? BigInt(0);
+          if (aBal > bBal) comparison = 1;
+          else if (aBal < bBal) comparison = -1;
+          break;
+        }
+        case 'inactivityScore':
+          comparison = (a.inactivityScore ?? 0) - (b.inactivityScore ?? 0);
+          break;
         case 'status':
-          comparison = statusOrder[a.status] - statusOrder[b.status];
+          comparison = (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9);
           break;
       }
 
@@ -291,14 +312,30 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
               </th>
               <th
                 scope="col"
-                aria-sort={sortField === 'stakedAmount' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
+                aria-sort={sortField === 'balance' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
                 className="px-4 py-3 text-left text-[11px] font-medium text-text-muted uppercase tracking-[0.12em]"
               >
                 <button
-                  onClick={() => handleSort('stakedAmount')}
+                  onClick={() => {
+                    handleSort('balance');
+                  }}
                   className="flex items-center hover:text-text-primary focus:outline-none focus:underline"
                 >
-                  Stake <SortIcon field="stakedAmount" sortField={sortField} sortDirection={sortDirection} />
+                  Balance <SortIcon field="balance" sortField={sortField} sortDirection={sortDirection} />
+                </button>
+              </th>
+              <th
+                scope="col"
+                aria-sort={sortField === 'inactivityScore' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
+                className="hidden lg:table-cell px-4 py-3 text-left text-[11px] font-medium text-text-muted uppercase tracking-[0.12em]"
+              >
+                <button
+                  onClick={() => {
+                    handleSort('inactivityScore');
+                  }}
+                  className="flex items-center hover:text-text-primary focus:outline-none focus:underline"
+                >
+                  Inactivity <SortIcon field="inactivityScore" sortField={sortField} sortDirection={sortDirection} />
                 </button>
               </th>
             </tr>
@@ -306,15 +343,18 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
           <tbody className="divide-y divide-border">
             {currentValidators.map((validator) => {
               const [stakeValue, stakeUnit] = formatValidatorBalance(validator.stakedAmount);
+              const delta = computeBalanceDeltaShor(validator.balance, validator.stakedAmount);
+              const hasLiveBalance = Boolean(validator.balance);
+              const inactivity = validator.inactivityScore;
               return (
               <tr
                 key={validator.index}
-                className="hover:bg-surface-2/30 cursor-pointer"
+                className="hover:bg-surface-2/30 transition-colors"
               >
                 <td className="px-4 py-3 whitespace-nowrap text-sm">
                   <Link
                     href={`/validators/${validator.index}`}
-                    className="text-accent hover:underline font-mono"
+                    className="text-accent hover:underline font-mono font-medium"
                   >
                     #{validator.index}
                   </Link>
@@ -336,17 +376,44 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
                     <span className="text-text-muted">-</span>
                   )}
                 </td>
-                <td className="hidden md:table-cell px-4 py-3 whitespace-nowrap text-sm text-text-secondary font-mono">
-                  {validator.publicKeyHex.slice(0, 16)}...{validator.publicKeyHex.slice(-8)}
+                <td className="hidden md:table-cell px-4 py-3 whitespace-nowrap text-xs text-text-secondary font-mono">
+                  {validator.publicKeyHex.slice(0, 14)}...{validator.publicKeyHex.slice(-8)}
                 </td>
-                <td className="px-4 py-3 whitespace-nowrap text-sm">
+                <td
+                  className="px-4 py-3 whitespace-nowrap text-sm"
+                  title={validator.beaconStatus ? formatBeaconStatusLabel(validator.beaconStatus) : undefined}
+                >
                   {getStatusBadge(validator.status)}
                 </td>
-                <td className="hidden sm:table-cell px-4 py-3 whitespace-nowrap text-sm text-text-secondary">
+                <td className="hidden sm:table-cell px-4 py-3 whitespace-nowrap text-sm text-text-secondary tabular-nums">
                   {timing ? `${epochsToDays(validator.age, timing)?.toFixed(1)} days` : '-'}
                 </td>
-                <td className="px-4 py-3 whitespace-nowrap text-sm text-text-secondary font-mono">
-                  {stakeValue} {stakeUnit}
+                <td className="px-4 py-3 whitespace-nowrap text-sm font-mono tabular-nums">
+                  <div className="text-text-primary">
+                    {hasLiveBalance
+                      ? `${formatShorToQuanta(validator.balance, 4)} ${NATIVE_UNIT}`
+                      : `${stakeValue} ${stakeUnit}`}
+                  </div>
+                  {delta && delta.sign !== 'zero' && (
+                    <div
+                      className={`text-[11px] ${
+                        delta.sign === 'positive' ? 'text-success' : 'text-error'
+                      }`}
+                    >
+                      {delta.signedQuanta}
+                    </div>
+                  )}
+                </td>
+                <td className="hidden lg:table-cell px-4 py-3 whitespace-nowrap text-sm">
+                  {typeof inactivity === 'number' ? (
+                    <Badge
+                      variant={inactivity === 0 ? 'success' : inactivity < 10 ? 'warning' : 'error'}
+                    >
+                      {inactivity}
+                    </Badge>
+                  ) : (
+                    <span className="text-text-muted text-xs">-</span>
+                  )}
                 </td>
               </tr>
               );

@@ -3,6 +3,7 @@ export {
   TransactionType,
   type Transaction,
   type InternalTransaction,
+  type AccessListEntry,
   type TransactionDetails,
   type PendingTransaction,
   type ContractMeta,

@@ -7,7 +7,22 @@ import Link from 'next/link';
 import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
 import { type TransactionDetails, getConfirmations, getTransactionStatus } from '@/app/types';
-import { formatAmount, formatTokenAmount, decodeEventLog, decodeTokenTransferInput, decodeContractCall, NATIVE_UNIT } from '../../lib/helpers';
+import {
+  formatAmount,
+  formatBigGas,
+  formatPlanckAdaptive,
+  formatTokenAmount,
+  decodeEventLog,
+  decodeTokenTransferInput,
+  decodeContractCall,
+  hexToBigInt,
+  NATIVE_UNIT,
+} from '../../lib/helpers';
+import {
+  formatWeiCompact,
+  formatWeiToQuanta,
+  parseBigIntQuantity,
+} from '../../lib/explorerTelemetry';
 import { useIsMobile } from '../../lib/hooks';
 import config from '../../../config';
 import CopyButton from '../../components/CopyButton';
@@ -141,6 +156,27 @@ export default function TransactionView({ transaction }: TransactionViewProps): 
     : effectiveStatus.color === 'bg-blue-500' ? 'info' as const
     : 'warning' as const;
 
+  const gasUsedBig = transaction.gasUsed ? hexToBigInt(transaction.gasUsed) : BigInt(0);
+  const gasLimitBig = transaction.gasLimit ? hexToBigInt(transaction.gasLimit) : BigInt(0);
+  const gasUtilPct =
+    gasLimitBig > BigInt(0)
+      ? Math.min(100, Number((gasUsedBig * BigInt(1000)) / gasLimitBig) / 10)
+      : null;
+
+  const baseFeeBurnedBig = parseBigIntQuantity(transaction.baseFeeBurnedWei);
+  const priorityTipBig = parseBigIntQuantity(transaction.priorityTipWei);
+  const hasFeeBreakdown =
+    (baseFeeBurnedBig !== null && baseFeeBurnedBig > BigInt(0)) ||
+    (priorityTipBig !== null && priorityTipBig > BigInt(0));
+  const burnedPct = (() => {
+    if (!hasFeeBreakdown) return 0;
+    const burned = baseFeeBurnedBig ?? BigInt(0);
+    const tip = priorityTipBig ?? BigInt(0);
+    const total = burned + tip;
+    if (total <= BigInt(0)) return 0;
+    return Number((burned * BigInt(1000)) / total) / 10;
+  })();
+
   return (
     <main className="detail-content" aria-labelledby="tx-detail-heading">
       <Breadcrumbs items={[
@@ -152,22 +188,113 @@ export default function TransactionView({ transaction }: TransactionViewProps): 
         <BackToTransactionsLink />
       </Suspense>
 
+      {/* Prominent Revert Reason Banner */}
+      {isReverted && transaction.revertReason && (
+        <div role="alert" className="callout-error mb-5 flex items-start gap-3">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className="w-5 h-5 text-error shrink-0 mt-0.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+            aria-hidden="true"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"
+            />
+          </svg>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-wider text-error mb-1">
+              Execution Reverted
+            </p>
+            <p className="font-mono text-sm text-text-primary break-words">
+              {transaction.revertReason}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Main Details Card */}
       <section
         aria-labelledby="tx-detail-heading"
         className="card overflow-hidden mb-6"
       >
         {/* Header */}
-        <div className="flex flex-wrap items-center gap-3 p-4 sm:p-6 border-b border-border">
-          <div className="flex items-center gap-3">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-accent" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
-            </svg>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-6 border-b border-border">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-accent/10 border border-accent/20 text-accent">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+              </svg>
+            </div>
             <h1 id="tx-detail-heading" className="section-title"><InterfaceText text="Transaction Details" /></h1>
+            <Badge variant="neutral">
+              <InterfaceText text={getTransactionKind(transaction)} />
+            </Badge>
           </div>
-          <Badge variant="neutral">
-            <InterfaceText text={getTransactionKind(transaction)} />
-          </Badge>
+          {typeof transaction.nonce === 'number' && (
+            <span className="chip font-mono text-xs">Nonce #{transaction.nonce.toLocaleString('en-US')}</span>
+          )}
+        </div>
+
+        {/* Summary KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-4 sm:px-6 pt-4 sm:pt-5">
+          <div className="well p-3">
+            <div className="kpi-label mb-1">Value</div>
+            <div className="font-display text-base sm:text-lg font-semibold text-accent tabular-nums truncate">
+              {formattedValue}{' '}
+              <span className="text-xs font-sans font-normal text-text-muted">{unit}</span>
+            </div>
+          </div>
+          <div className="well p-3">
+            <div className="kpi-label mb-1">Fee Paid</div>
+            <div className="font-display text-base sm:text-lg font-semibold text-text-primary tabular-nums truncate">
+              {paidFees}
+              {paidFees !== 'Unavailable' && (
+                <span className="text-xs font-sans font-normal text-text-muted ml-1">{NATIVE_UNIT}</span>
+              )}
+            </div>
+          </div>
+          <div className="well p-3">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className="kpi-label">Gas Used</span>
+              {gasUtilPct !== null && (
+                <span className="font-mono text-[11px] text-quantum tabular-nums">
+                  {gasUtilPct.toFixed(1)}%
+                </span>
+              )}
+            </div>
+            <div className="font-mono text-sm font-semibold text-text-primary tabular-nums truncate">
+              {transaction.gasUsed ? formatBigGas(transaction.gasUsed) : '-'}
+              {transaction.gasLimit && (
+                <span className="text-text-muted font-normal text-xs">
+                  {' '}/ {formatBigGas(transaction.gasLimit)}
+                </span>
+              )}
+            </div>
+            {gasUtilPct !== null && (
+              <div className="meter-track mt-1.5">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-accent to-quantum"
+                  style={{ width: `${Math.max(2, gasUtilPct)}%` }}
+                />
+              </div>
+            )}
+          </div>
+          <div className="well p-3">
+            <div className="kpi-label mb-1">Effective Gas Price</div>
+            <div className="font-mono text-sm font-semibold text-text-primary tabular-nums truncate">
+              {transaction.gasPrice
+                ? (() => {
+                    const [val, gUnit] = formatPlanckAdaptive(transaction.gasPrice);
+                    return `${val} ${gUnit}`;
+                  })()
+                : '-'}
+            </div>
+          </div>
         </div>
 
         {/* Content */}
@@ -194,7 +321,7 @@ export default function TransactionView({ transaction }: TransactionViewProps): 
             {transaction.blockNumber ? (
               <Link
                 href={`/block/${transaction.blockNumber}`}
-                className="text-accent hover:text-accent-hover transition-colors"
+                className="text-accent hover:text-accent-hover transition-colors font-mono"
               >
                 #{transaction.blockNumber}
               </Link>
@@ -208,25 +335,147 @@ export default function TransactionView({ transaction }: TransactionViewProps): 
             <span className="text-text-muted ml-1">{unit}</span>
           </DetailRow>
           <DetailRow label="Transaction Fee">
-            {paidFees}
-            {paidFees !== 'Unavailable' && <span className="text-text-muted ml-1">{NATIVE_UNIT}</span>}
-            {(() => {
-              const usd = latestBlockQuery.data?.qrlUsdPrice;
-              const qrlFee = parseFloat(paidFees);
-              if (!usd || usd <= 0 || !Number.isFinite(qrlFee) || qrlFee <= 0) return null;
-              return (
-                <span
-                  className="text-text-muted text-xs ml-2"
-                  data-fee-currency={fiat.currency}
-                  title={`QRL market reference: ${fiat.format(usd, { maximumFractionDigits: 4 })}/QRL. Testnet Quanta has no market value.`}
-                >
-                  ≈ {fiat.format(qrlFee * usd, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
-                </span>
-              );
-            })()}
+            <div>
+              <span>{paidFees}</span>
+              {paidFees !== 'Unavailable' && <span className="text-text-muted ml-1">{NATIVE_UNIT}</span>}
+              {(() => {
+                const usd = latestBlockQuery.data?.qrlUsdPrice;
+                const qrlFee = parseFloat(paidFees);
+                if (!usd || usd <= 0 || !Number.isFinite(qrlFee) || qrlFee <= 0) return null;
+                return (
+                  <span
+                    className="text-text-muted text-xs ml-2"
+                    data-fee-currency={fiat.currency}
+                    title={`QRL market reference: ${fiat.format(usd, { maximumFractionDigits: 4 })}/QRL. Testnet Quanta has no market value.`}
+                  >
+                    ≈ {fiat.format(qrlFee * usd, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
+                  </span>
+                );
+              })()}
+              {hasFeeBreakdown && (
+                <div className="mt-2.5 well p-3 max-w-xl space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-mono">
+                      <span className="w-2 h-2 rounded-full bg-accent" aria-hidden="true" />
+                      <span className="text-text-muted">Base Fee Burned:</span>
+                      <span className="text-text-primary font-medium">
+                        {(() => {
+                          const [v, u] = formatWeiCompact(transaction.baseFeeBurnedWei);
+                          return `${v} ${u}`;
+                        })()}
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-mono">
+                      <span className="w-2 h-2 rounded-full bg-quantum" aria-hidden="true" />
+                      <span className="text-text-muted">Priority Tip:</span>
+                      <span className="text-text-primary font-medium">
+                        {(() => {
+                          const [v, u] = formatWeiCompact(transaction.priorityTipWei);
+                          return `${v} ${u}`;
+                        })()}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="meter-track flex">
+                    <div
+                      className="h-full bg-accent"
+                      style={{ width: `${burnedPct}%` }}
+                      title={`Base fee burned: ${burnedPct.toFixed(1)}%`}
+                    />
+                    <div
+                      className="h-full bg-quantum"
+                      style={{ width: `${Math.max(0, 100 - burnedPct)}%` }}
+                      title={`Priority tip: ${(100 - burnedPct).toFixed(1)}%`}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </DetailRow>
+          {(transaction.maxFeePerGas || transaction.maxPriorityFeePerGas) && (
+            <DetailRow label="Gas Fee Caps">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                {transaction.maxFeePerGas && (
+                  <span className="chip">
+                    <span className="text-text-muted">Max Fee:</span>
+                    <span className="text-text-primary">
+                      {formatPlanckAdaptive(transaction.maxFeePerGas).join(' ')}
+                    </span>
+                  </span>
+                )}
+                {transaction.maxPriorityFeePerGas && (
+                  <span className="chip">
+                    <span className="text-text-muted">Max Priority:</span>
+                    <span className="text-text-primary">
+                      {formatPlanckAdaptive(transaction.maxPriorityFeePerGas).join(' ')}
+                    </span>
+                  </span>
+                )}
+              </div>
+            </DetailRow>
+          )}
+          {transaction.descriptor && (
+            <DetailRow label="Signature Descriptor" mono>
+              <span className="chip font-mono text-xs text-text-primary">{transaction.descriptor}</span>
+            </DetailRow>
+          )}
         </div>
       </section>
+
+      {/* EIP-2930 Access List Section */}
+      {transaction.accessList && transaction.accessList.length > 0 && (
+        <section aria-labelledby="access-list-heading" className="card overflow-hidden mb-6">
+          <div className="px-4 sm:px-6 py-4 border-b border-border flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 id="access-list-heading" className="text-[15px] font-display font-semibold text-text-primary">
+                Access List
+              </h2>
+              <Badge variant="info">{transaction.accessList.length} address{transaction.accessList.length === 1 ? '' : 'es'}</Badge>
+            </div>
+          </div>
+          <PreferenceDetails key={`${transaction.hash}-access-list`} className="group">
+            <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden flex items-center gap-2 px-4 sm:px-6 py-3 hover:bg-surface-2 transition-colors text-sm text-text-secondary">
+              <svg
+                className="w-4 h-4 text-text-secondary group-hover:text-accent group-open:rotate-90 transition-transform duration-150"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={2}
+                stroke="currentColor"
+                aria-hidden="true"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+              </svg>
+              <span>Inspect warmed addresses and storage keys</span>
+            </summary>
+            <div className="px-4 sm:px-6 py-4 border-t border-border space-y-3">
+              {transaction.accessList.map((entry, idx) => (
+                <div key={`${entry.address}-${idx}`} className="well p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <Link
+                      href={`/address/${entry.address}`}
+                      className="text-accent hover:text-accent-hover font-mono text-xs break-all"
+                    >
+                      <AddressFingerprint address={entry.address} />
+                    </Link>
+                    <Badge variant="neutral">
+                      {entry.storageKeys.length} slot{entry.storageKeys.length === 1 ? '' : 's'}
+                    </Badge>
+                  </div>
+                  {entry.storageKeys.length > 0 && (
+                    <div className="space-y-1 pl-2 border-l border-border">
+                      {entry.storageKeys.map((slotKey, si) => (
+                        <div key={si} className="font-mono text-[11px] text-text-secondary break-all">
+                          [{si}] {slotKey}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </PreferenceDetails>
+        </section>
+      )}
 
       {/* Contract Creation Section */}
       {transaction.contractCreated && (() => {
@@ -548,9 +797,20 @@ export default function TransactionView({ transaction }: TransactionViewProps): 
                         {itx.callType}
                       </Badge>
                     )}
-                    {itx.value > 0 && (
-                      <Badge variant="warning">{itx.value} {NATIVE_UNIT}</Badge>
-                    )}
+                    {(() => {
+                      const weiVal = parseBigIntQuantity(itx.valueWei);
+                      if (weiVal !== null && weiVal > BigInt(0)) {
+                        return (
+                          <Badge variant="warning">
+                            {formatWeiToQuanta(weiVal, 6)} {NATIVE_UNIT}
+                          </Badge>
+                        );
+                      }
+                      if (itx.value > 0) {
+                        return <Badge variant="warning">{itx.value} {NATIVE_UNIT}</Badge>;
+                      }
+                      return null;
+                    })()}
                   </div>
                   <div className="space-y-1 text-xs">
                     {itx.from && (
