@@ -4,6 +4,7 @@ import (
 	"backendAPI/configs"
 	"backendAPI/hexutil"
 	"context"
+	"math"
 	"math/big"
 	"sort"
 	"time"
@@ -329,13 +330,21 @@ func MempoolGasPriceHistogram(samples []MempoolSample, bins int) []GasPriceBucke
 	if len(samples) == 0 {
 		return []GasPriceBucket{}
 	}
+	bigShorFloat := new(big.Float).SetInt(bigShor)
 	values := make([]float64, 0, len(samples))
 	for _, s := range samples {
 		gp := hexToBig(s.GasPrice)
-		// Shor = Planck / 10^9. float64 lossiness is fine here, this is for
-		// a histogram, not accounting.
-		q := new(big.Int).Quo(gp, bigShor)
-		values = append(values, float64(q.Int64()))
+		// Shor = Planck / 10^9. Divide in big.Float so huge uint256 gas prices
+		// never overflow int64.
+		shorFloat := new(big.Float).Quo(new(big.Float).SetInt(gp), bigShorFloat)
+		val, _ := shorFloat.Float64()
+		if math.IsNaN(val) || math.IsInf(val, 0) || val < 0 {
+			continue
+		}
+		values = append(values, val)
+	}
+	if len(values) == 0 {
+		return []GasPriceBucket{}
 	}
 	sort.Float64s(values)
 	minV, maxV := values[0], values[len(values)-1]
@@ -343,6 +352,9 @@ func MempoolGasPriceHistogram(samples []MempoolSample, bins int) []GasPriceBucke
 		return []GasPriceBucket{{ShorLow: minV, ShorHigh: maxV, Count: len(values)}}
 	}
 	width := (maxV - minV) / float64(bins)
+	if width <= 0 || math.IsNaN(width) || math.IsInf(width, 0) {
+		return []GasPriceBucket{{ShorLow: minV, ShorHigh: maxV, Count: len(values)}}
+	}
 	out := make([]GasPriceBucket, bins)
 	for i := 0; i < bins; i++ {
 		out[i] = GasPriceBucket{
@@ -351,8 +363,11 @@ func MempoolGasPriceHistogram(samples []MempoolSample, bins int) []GasPriceBucke
 		}
 	}
 	for _, v := range values {
-		idx := int((v - minV) / width)
-		if idx >= bins {
+		rawIdx := (v - minV) / width
+		idx := int(rawIdx)
+		if math.IsNaN(rawIdx) || idx < 0 {
+			idx = 0
+		} else if idx >= bins {
 			idx = bins - 1
 		}
 		out[idx].Count++

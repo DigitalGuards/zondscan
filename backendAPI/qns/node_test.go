@@ -82,9 +82,9 @@ func TestLookupNodeVerifiesPublishedNameWithRegistryCalls(t *testing.T) {
 	}
 	padding := strings.Repeat("0", 64)
 	wantCalls := []map[string]interface{}{
-		{"to": "Q" + strings.Repeat("1", 128), "data": "0x02571be3" + aliceNode + padding},
-		{"to": "Q" + strings.Repeat("1", 128), "data": "0x0178b8bf" + aliceNode + padding},
-		{"to": "Q" + strings.Repeat("2", 128), "data": "0x691f3431" + aliceNode + padding},
+		{"to": "Q" + strings.Repeat("1", 128), "data": "0x02571be3" + aliceNode + padding, "gas": qnsCallGasCap},
+		{"to": "Q" + strings.Repeat("1", 128), "data": "0x0178b8bf" + aliceNode + padding, "gas": qnsCallGasCap},
+		{"to": "Q" + strings.Repeat("2", 128), "data": "0x691f3431" + aliceNode + padding, "gas": qnsCallGasCap},
 	}
 	if !reflect.DeepEqual(calls, wantCalls) {
 		t.Errorf("calls = %#v, want %#v", calls, wantCalls)

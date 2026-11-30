@@ -508,6 +508,8 @@ func handleTransactions(c *gin.Context) {
 	c.JSON(http.StatusOK, v)
 }
 
+var errPendingTxNotFound = errors.New("pending transaction not found")
+
 // handlePendingTxETA serves GET /pending-tx-eta/:hash, a best-effort
 // inclusion ETA for one pending tx, plus the supporting numbers (avg block
 // time, avg gas usage, mempool size, median gasPrice, gas-ahead sum). The
@@ -517,20 +519,23 @@ func handlePendingTxETA(c *gin.Context) {
 	if !ok {
 		return
 	}
-	v, err := routeCache.GetOrCompute("eta:"+hash, 5*time.Second, func() (interface{}, error) {
-		tx, err := db.GetPendingTransactionByHash(hash)
+	normalizedHash := strings.ToLower(hash)
+	v, err := routeCache.GetOrCompute("eta:"+normalizedHash, 5*time.Second, func() (interface{}, error) {
+		tx, err := db.GetPendingTransactionByHash(normalizedHash)
 		if err != nil {
 			return nil, err
 		}
 		if tx == nil || tx.Status != "pending" {
-			return nil, nil
+			return nil, errPendingTxNotFound
 		}
 
 		samples, err := db.GetRecentBlockSamples(30)
 		if err != nil {
 			return nil, err
 		}
-		blockStats, timingErr := db.BlockStatsWithTiming(c.Request.Context(), samples)
+		timingCtx, timingCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer timingCancel()
+		blockStats, timingErr := db.BlockStatsWithTiming(timingCtx, samples)
 		if timingErr != nil {
 			return nil, timingErr
 		}
@@ -570,13 +575,13 @@ func handlePendingTxETA(c *gin.Context) {
 			"yourGasPriceHex":   tx.GasPrice,
 		}, nil
 	})
+	if errors.Is(err, errPendingTxNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Pending transaction not found"})
+		return
+	}
 	if err != nil {
 		log.Printf("error computing pending-tx eta %s: %v", hash, err)
 		respondInternal(c)
-		return
-	}
-	if v == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Pending transaction not found"})
 		return
 	}
 	c.JSON(http.StatusOK, v)

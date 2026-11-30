@@ -204,9 +204,11 @@ func (c *Client) ResolveName(
 	return Resolution{Name: normalized, Address: address}, nil
 }
 
+const qnsCallGasCap = "0x4c4b40" // 5,000,000 gas ceiling for untrusted resolver calls
+
 func (c *Client) qrlCall(ctx context.Context, to, data string) (string, error) {
 	return c.rpcString(ctx, "qrl_call", []interface{}{
-		map[string]interface{}{"to": to, "data": data},
+		map[string]interface{}{"to": to, "data": data, "gas": qnsCallGasCap},
 		"latest",
 	})
 }

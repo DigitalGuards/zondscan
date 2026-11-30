@@ -370,6 +370,29 @@ func createIndexes(db *mongo.Database) {
 		},
 	}
 
+	// gasHistory collection indexes (backs /gas/history time-range queries).
+	gasHistoryIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "timestamp", Value: 1}},
+			Options: options.Index().SetName("gas_history_timestamp_asc"),
+		},
+	}
+
+	// contractVerifications partial unique index guarantees at most one active
+	// (pending or compiling) verification job per contract address even under
+	// concurrent submissions across replicas.
+	contractVerificationsIndexes := []mongo.IndexModel{
+		{
+			Keys: bson.D{{Key: "address", Value: 1}},
+			Options: options.Index().
+				SetName("contract_verifications_active_address_unique").
+				SetUnique(true).
+				SetPartialFilterExpression(bson.M{
+					"status": bson.M{"$in": []string{"pending", "compiling"}},
+				}),
+		},
+	}
+
 	// Map of collection name -> indexes to create
 	collections := map[string][]mongo.IndexModel{
 		blocksCollName:                       blocksIndexes,
@@ -379,6 +402,8 @@ func createIndexes(db *mongo.Database) {
 		contractCodeCollName:                 contractCodeIndexes,
 		contractExplainChallengesCollName:    contractExplainChallengeIndexes,
 		contractExplainUsageCollName:         contractExplainUsageIndexes,
+		contractVerificationsCollName:        contractVerificationsIndexes,
+		gasHistoryCollName:                   gasHistoryIndexes,
 		transferCollName:                     transferIndexes,
 		validatorsCollName:                   validatorsIndexes,
 		tokenTransfersCollName:               tokenTransfersIndexes,
@@ -394,7 +419,8 @@ func createIndexes(db *mongo.Database) {
 		}
 
 		if !exists && (collName == contractExplainChallengesCollName ||
-			collName == contractExplainUsageCollName) {
+			collName == contractExplainUsageCollName ||
+			collName == contractVerificationsCollName) {
 			if _, err := db.Collection(collName).Indexes().CreateMany(ctx, indexes); err != nil {
 				log.Printf("Warning: Could not create indexes for %s: %v", collName, err)
 			} else {
@@ -584,11 +610,12 @@ func initializeCollections(db *mongo.Database) {
 		log.Printf("Warning: Failed to initialize WalletCount collection: %v", err)
 	}
 
-	// Initialize dailyTransactionsVolume collection with fallback data
+	// Initialize dailyTransactionsVolume collection keyed to the syncer's
+	// canonical type="daily_volume" document so seed and syncer share one row.
 	_, err = db.Collection(dailyTransactionsVolumeCollName).UpdateOne(
 		ctx,
-		bson.M{},
-		bson.M{"$setOnInsert": bson.M{"volume": int64(0)}},
+		bson.M{"type": "daily_volume"},
+		bson.M{"$setOnInsert": bson.M{"type": "daily_volume", "volume": int64(0)}},
 		options.Update().SetUpsert(true),
 	)
 	if err != nil {
@@ -609,13 +636,14 @@ func initializeCollections(db *mongo.Database) {
 		log.Printf("Warning: Failed to initialize totalCirculatingSupply collection: %v", err)
 	}
 
-	// Initialize CoinGecko collection with fallback data
+	// Initialize CoinGecko collection with zero fallback values until the syncer
+	// populates live market data.
 	_, err = db.Collection(coinGeckoCollName).UpdateOne(
 		ctx,
 		bson.M{},
 		bson.M{"$setOnInsert": bson.M{
-			"marketCapUSD": 1000000000000000000.0,
-			"priceUSD":     1000.0,
+			"marketCapUSD": 0.0,
+			"priceUSD":     0.0,
 			"lastUpdated":  time.Now(),
 		}},
 		options.Update().SetUpsert(true),

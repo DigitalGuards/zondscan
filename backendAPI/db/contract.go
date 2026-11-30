@@ -104,7 +104,7 @@ func ReturnContracts(page int64, limit int64, search string, isTokenFilter *bool
 	// (full source, ABI, constructor args, libraries, imports, raw bytecode, AI
 	// explanation). These can be tens to hundreds of KB per row and would
 	// otherwise be streamed for every page even though no consumer reads them.
-	skip := page * limit
+	skip := safeSkip0Based(int(page), int(limit))
 	projection := bson.D{
 		{Key: "sourceCode", Value: 0},
 		{Key: "abi", Value: 0},
@@ -817,6 +817,10 @@ func explanationSourceSnapshotFilter(
 	return filter
 }
 
+// ErrVerificationJobInFlight reports that a pending or compiling verification
+// job already exists for the same contract address.
+var ErrVerificationJobInFlight = errors.New("a verification job is already in flight for this address")
+
 // CreateVerificationJob inserts a fresh job row in `pending` state. The
 // caller (HTTP layer) supplies a UUID-like JobID and the echoed Payload.
 func CreateVerificationJob(job models.ContractVerificationJob) error {
@@ -839,6 +843,9 @@ func CreateVerificationJob(job models.ContractVerificationJob) error {
 
 	_, err := configs.ContractVerificationsCollection.InsertOne(ctx, job)
 	if err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return ErrVerificationJobInFlight
+		}
 		log.Printf("CreateVerificationJob: failed for %s/%s: %v", job.Address, job.JobID, err)
 		return err
 	}

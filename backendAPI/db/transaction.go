@@ -242,12 +242,9 @@ func ReturnTransactionsNetwork(page, limit int) ([]models.TransactionByAddress, 
 		{Key: "blockNumber", Value: 1},
 	}
 
-	if page == 0 {
-		page = 1
-	}
 	pipeline := sortedCanonicalTransactionsPipeline()
 	pipeline = append(pipeline,
-		bson.M{"$skip": int64((page - 1) * limit)},
+		bson.M{"$skip": safeSkip1Based(page, limit)},
 		bson.M{"$limit": int64(limit)},
 		bson.M{"$project": projection},
 	)
@@ -306,6 +303,33 @@ func CountTransactions(address string) (int, error) {
 	)
 	if err != nil {
 		log.Printf("error counting transactions: %v", err)
+		return 0, err
+	}
+
+	return int(count), nil
+}
+
+// CountNonZeroTransactions counts canonical transactions touching address whose
+// native QRL amount is strictly greater than zero, matching ReturnNonZeroTransactions.
+func CountNonZeroTransactions(address string) (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	normalizedAddress := normalizeAddress(address)
+	filter := bson.M{
+		"$and": []bson.M{
+			addressOrFilter(normalizedAddress),
+			{"amount": bson.M{"$gt": 0}},
+		},
+	}
+
+	count, err := aggregateCanonicalCount(
+		ctx,
+		configs.TransactionByAddressCollection,
+		canonicalCompanionPipeline(filter),
+	)
+	if err != nil {
+		log.Printf("error counting non-zero transactions: %v", err)
 		return 0, err
 	}
 
@@ -462,13 +486,18 @@ func ReturnSingleTransfer(query string) (models.Transfer, error) {
 
 	var result models.Transfer
 
+	normalizedQuery := strings.ToLower(query)
+	if !strings.HasPrefix(normalizedQuery, "0x") {
+		normalizedQuery = "0x" + normalizedQuery
+	}
+
 	// First try to find the transaction in the blocks collection
 	var block models.ZondDatabaseBlock
 	blockFilter := bson.M{
 		"ingestionState": completedBlockIngestionState,
 		"result.transactions": bson.M{
 			"$elemMatch": bson.M{
-				"hash": query,
+				"hash": normalizedQuery,
 			},
 		},
 	}
@@ -477,7 +506,7 @@ func ReturnSingleTransfer(query string) (models.Transfer, error) {
 	if err == nil {
 		// Found in blocks collection, convert to Transfer model
 		for _, tx := range block.Result.Transactions {
-			if tx.Hash == query {
+			if strings.EqualFold(tx.Hash, normalizedQuery) {
 				return transferFromIndexedTransaction(block, tx), nil
 			}
 		}
@@ -578,7 +607,9 @@ func ReturnDailyTransactionsVolume() int64 {
 
 	var result models.TransactionsVolume
 
-	err := configs.DailyTransactionsVolumeCollection.FindOne(ctx, primitive.D{}).Decode(&result)
+	// Filter by type="daily_volume" so we read the canonical document updated by
+	// QRL2MongoDB even if an older unkeyed seed row exists in the collection.
+	err := configs.DailyTransactionsVolumeCollection.FindOne(ctx, bson.M{"type": "daily_volume"}).Decode(&result)
 	if err != nil {
 		log.Printf("error fetching daily transactions volume: %v", err)
 		return 0
@@ -670,11 +701,8 @@ func ReturnNonZeroTransactions(address string, page, limit int) ([]models.Transa
 	// Apply pagination after the canonical fence so pending rows cannot create
 	// short or shifting pages.
 	if limit != 0 {
-		if page == 0 {
-			page = 1
-		}
 		pipeline = append(pipeline,
-			bson.M{"$skip": int64((page - 1) * limit)},
+			bson.M{"$skip": safeSkip1Based(page, limit)},
 			bson.M{"$limit": int64(limit)},
 		)
 	}

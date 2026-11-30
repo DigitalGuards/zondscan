@@ -122,6 +122,10 @@ func RegisterVerificationRoutes(router *gin.Engine) {
 			Target:  target,
 		}
 		if err := db.CreateVerificationJob(job); err != nil {
+			if errors.Is(err, db.ErrVerificationJobInFlight) {
+				c.JSON(http.StatusConflict, gin.H{"error": db.ErrVerificationJobInFlight.Error()})
+				return
+			}
 			log.Printf("create verification job %s: %v", jobID, err)
 			respondInternal(c)
 			return

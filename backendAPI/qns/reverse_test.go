@@ -79,10 +79,10 @@ func TestReverseNameVerifiesForwardRecordWithSDKCalls(t *testing.T) {
 	forwardNode := "efe3586aa9a851831a32d38044822af21cc5380e38f05cdc0dd562b4cfada103"
 	padding := strings.Repeat("0", 64)
 	wantCalls := []map[string]interface{}{
-		{"to": config.registryAddress, "data": "0x0178b8bf" + reverseVectorNode + padding},
-		{"to": "Q" + strings.Repeat("2", 128), "data": "0x691f3431" + reverseVectorNode + padding},
-		{"to": config.registryAddress, "data": "0x0178b8bf" + forwardNode + padding},
-		{"to": "Q" + strings.Repeat("3", 128), "data": "0x3b3b57de" + forwardNode + padding},
+		{"to": config.registryAddress, "data": "0x0178b8bf" + reverseVectorNode + padding, "gas": qnsCallGasCap},
+		{"to": "Q" + strings.Repeat("2", 128), "data": "0x691f3431" + reverseVectorNode + padding, "gas": qnsCallGasCap},
+		{"to": config.registryAddress, "data": "0x0178b8bf" + forwardNode + padding, "gas": qnsCallGasCap},
+		{"to": "Q" + strings.Repeat("3", 128), "data": "0x3b3b57de" + forwardNode + padding, "gas": qnsCallGasCap},
 	}
 	if !reflect.DeepEqual(calls, wantCalls) {
 		t.Errorf("calls = %#v, want %#v", calls, wantCalls)

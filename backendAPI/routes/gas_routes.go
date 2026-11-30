@@ -6,6 +6,7 @@ package routes
 
 import (
 	"backendAPI/db"
+	"context"
 	"log"
 	"net/http"
 	"time"
@@ -22,7 +23,9 @@ func handleGasSummary(c *gin.Context) {
 		if err != nil {
 			return nil, err
 		}
-		blockStats, timingErr := db.BlockStatsWithTiming(c.Request.Context(), samples)
+		timingCtx, timingCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer timingCancel()
+		blockStats, timingErr := db.BlockStatsWithTiming(timingCtx, samples)
 		if timingErr != nil {
 			return nil, timingErr
 		}

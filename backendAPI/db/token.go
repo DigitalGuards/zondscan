@@ -187,7 +187,7 @@ func GetTokenHolders(contractAddress, tokenID string, page, limit int) ([]models
 	collection := configs.TokenBalancesCollection
 
 	// Pagination skip+limit (decimal-sorted by balance, descending).
-	skip := int64(page * limit)
+	skip := safeSkip0Based(page, limit)
 	lim := int64(limit)
 
 	// uint256 balances can be up to 78 digits, well past Decimal128's
@@ -413,7 +413,7 @@ func GetTokenIDs(contractAddress string, page, limit int) ([]TokenIDSummary, int
 			},
 		},
 		bson.M{"$sort": bson.D{{Key: "tokenIDLen", Value: 1}, {Key: "tokenID", Value: 1}}},
-		bson.M{"$skip": int64(page * limit)},
+		bson.M{"$skip": safeSkip0Based(page, limit)},
 		bson.M{"$limit": int64(limit)},
 		bson.M{"$project": bson.M{"tokenIDLen": 0}},
 	)
@@ -498,7 +498,7 @@ func GetTokenTransfers(contractAddress string, page, limit int) ([]models.TokenT
 	pipeline := canonicalTokenCompanionPipeline(contractFilter)
 	pipeline = append(pipeline,
 		bson.M{"$sort": bson.D{{Key: "blockNumberInt", Value: -1}}},
-		bson.M{"$skip": int64(page * limit)},
+		bson.M{"$skip": safeSkip0Based(page, limit)},
 		bson.M{"$limit": int64(limit)},
 	)
 	cursor, err := collection.Aggregate(ctx, pipeline)
@@ -567,7 +567,7 @@ func GetTokenTransfersByAddress(address string, page, limit int) ([]models.Token
 	pipeline := canonicalTokenCompanionPipeline(filter)
 	pipeline = append(pipeline,
 		bson.M{"$sort": bson.D{{Key: "blockNumberInt", Value: -1}}},
-		bson.M{"$skip": int64(page * limit)},
+		bson.M{"$skip": safeSkip0Based(page, limit)},
 		bson.M{"$limit": int64(limit)},
 	)
 	cursor, err := collection.Aggregate(ctx, pipeline)
@@ -614,16 +614,16 @@ func GetTokenInfo(contractAddress string) (*models.TokenInfo, error) {
 		return nil, err
 	}
 
-	// Count holders
+	// Count distinct holders (for ERC-721/1155 one holder can own multiple tokenID rows).
 	balanceCollection := configs.TokenBalancesCollection
-	holderCount, err := aggregateCanonicalCount(
-		ctx,
-		balanceCollection,
+	holderCountPipeline := append(
 		canonicalCompanionPipeline(bson.M{
 			"contractAddress": contractInFilter,
 			"balanceStale":    bson.M{"$ne": true},
 		}),
+		bson.M{"$group": bson.M{"_id": "$holderAddress"}},
 	)
+	holderCount, err := aggregateCanonicalCount(ctx, balanceCollection, holderCountPipeline)
 	if err != nil {
 		holderCount = 0
 	}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"strings"
 	"time"
 
@@ -87,10 +88,13 @@ func PingDatabase(ctx context.Context) error {
 }
 
 func ReturnSingleBlock(block uint64) (models.ZondUint64Version, error) {
+	var result models.ZondUint64Version
+	if block > math.MaxInt64 {
+		return result, ErrBlockNotFound
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-
-	var result models.ZondUint64Version
 
 	// Primary lookup: use blockNumberInt (int64) for an exact numeric match.
 	// This is reliable regardless of whether the hex string was stored with or
@@ -98,12 +102,18 @@ func ReturnSingleBlock(block uint64) (models.ZondUint64Version, error) {
 	filter := completedBlockFilter(primitive.D{{Key: "blockNumberInt", Value: int64(block)}})
 	err := configs.BlocksCollection.FindOne(ctx, filter).Decode(&result)
 	if err != nil {
+		if !errors.Is(err, mongo.ErrNoDocuments) {
+			return result, fmt.Errorf("find block %d: %w", block, err)
+		}
 		// Fallback for documents written before blockNumberInt was added.
 		hexBlock := fmt.Sprintf("0x%x", block)
 		filter = completedBlockFilter(primitive.D{{Key: "result.number", Value: hexBlock}})
 		err = configs.BlocksCollection.FindOne(ctx, filter).Decode(&result)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return result, ErrBlockNotFound
+		}
 		if err != nil {
-			return result, fmt.Errorf("block %d not found", block)
+			return result, fmt.Errorf("find block %d fallback: %w", block, err)
 		}
 	}
 
@@ -184,10 +194,7 @@ func ReturnLatestBlocks(page int, limit int) ([]models.Result, error) {
 		SetProjection(projection).
 		SetSort(primitive.D{{Key: "blockNumberInt", Value: -1}})
 
-	if page == 0 {
-		page = 1
-	}
-	opts.SetSkip(int64((page - 1) * limit))
+	opts.SetSkip(safeSkip1Based(page, limit))
 	opts.SetLimit(int64(limit))
 
 	results, err := configs.BlocksCollection.Find(ctx, completedBlockFilter(nil), opts)
