@@ -30,7 +30,6 @@ import config from '../config.js';
 import SearchBar from './components/SearchBar';
 import TransactionAmount from './components/TransactionAmount';
 import { useDisplayCurrency } from './components/useDisplayCurrency';
-import Badge from './components/Badge';
 import {
   parseSyncCommitteesResponse,
   type SyncCommitteesResponse,
@@ -723,11 +722,7 @@ export default function HomeClient(): JSX.Element {
             re-triggers the animation. */}
         <div className="stagger-children">
           <div className="text-center mb-7 lg:mb-9">
-            <div className="inline-flex items-center gap-2 mb-3">
-              <Badge variant="quantum" dot>
-                {SITE_NAME}{BRAND.eyebrowSuffix}
-              </Badge>
-            </div>
+            <p className="eyebrow mb-3">{SITE_NAME}{BRAND.eyebrowSuffix}</p>
             <h1
               id="home-heading"
               className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-text-primary"
