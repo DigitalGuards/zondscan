@@ -113,6 +113,10 @@ func bindCollections(client *mongo.Client) {
 	WithdrawalsCollection = db.Collection(withdrawalsCollName)
 	EventLogsCollection = db.Collection(eventLogsCollName)
 	TokenApprovalsCollection = db.Collection(tokenApprovalsCollName)
+	BeaconDepositsCollection = db.Collection(beaconDepositsCollName)
+	VoluntaryExitsCollection = db.Collection(voluntaryExitsCollName)
+	BeaconBlockTelemetryCollection = db.Collection(beaconBlockTelemetryCollName)
+	SyncCommitteesCollection = db.Collection(syncCommitteesCollName)
 }
 
 // marketTradesRetention bounds how long collected venue trades are kept.
@@ -453,6 +457,54 @@ func createIndexes(db *mongo.Database) {
 		},
 	}
 
+	beaconDepositsIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}, {Key: "depositIndex", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_slot_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "pubkey", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_pubkey_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "withdrawalRecipient", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_recipient_idx"),
+		},
+	}
+
+	voluntaryExitsIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "exitEpoch", Value: -1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("voluntary_exits_epoch_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}},
+			Options: options.Index().SetName("voluntary_exits_slot_desc_idx"),
+		},
+	}
+
+	beaconTelemetryIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_slot_desc_idx").SetUnique(true),
+		},
+		{
+			Keys:    bson.D{{Key: "epoch", Value: -1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_epoch_slot_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "proposerIndex", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_proposer_slot_desc_idx"),
+		},
+	}
+
+	syncCommitteesIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "period", Value: -1}},
+			Options: options.Index().SetName("sync_committees_period_desc_idx"),
+		},
+	}
+
 	// Map of collection name -> indexes to create
 	collections := map[string][]mongo.IndexModel{
 		blocksCollName:                       blocksIndexes,
@@ -471,6 +523,10 @@ func createIndexes(db *mongo.Database) {
 		withdrawalsCollName:                  withdrawalsIndexes,
 		eventLogsCollName:                    eventLogsIndexes,
 		tokenApprovalsCollName:               tokenApprovalsIndexes,
+		beaconDepositsCollName:               beaconDepositsIndexes,
+		voluntaryExitsCollName:               voluntaryExitsIndexes,
+		beaconBlockTelemetryCollName:         beaconTelemetryIndexes,
+		syncCommitteesCollName:               syncCommitteesIndexes,
 	}
 
 	for collName, indexes := range collections {

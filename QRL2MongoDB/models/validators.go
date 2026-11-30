@@ -88,19 +88,27 @@ type ValidatorHistoryRecord struct {
 // ValidatorDocument is the per-validator MongoDB document.
 // Each validator is stored as its own document with _id == validator index.
 type ValidatorDocument struct {
-	ID                         string `bson:"_id" json:"_id"`
-	PublicKeyHex               string `bson:"publicKeyHex" json:"publicKeyHex"`
-	WithdrawalCredentialsHex   string `bson:"withdrawalCredentialsHex" json:"withdrawalCredentialsHex"`
-	EffectiveBalance           string `bson:"effectiveBalance" json:"effectiveBalance"`
-	Slashed                    bool   `bson:"slashed" json:"slashed"`
-	ActivationEligibilityEpoch string `bson:"activationEligibilityEpoch" json:"activationEligibilityEpoch"`
-	ActivationEpoch            string `bson:"activationEpoch" json:"activationEpoch"`
-	ExitEpoch                  string `bson:"exitEpoch" json:"exitEpoch"`
-	WithdrawableEpoch          string `bson:"withdrawableEpoch" json:"withdrawableEpoch"`
-	SlotNumber                 string `bson:"slotNumber" json:"slotNumber"`
-	IsLeader                   bool   `bson:"isLeader" json:"isLeader"`
-	Epoch                      string `bson:"epoch" json:"epoch"`
-	UpdatedAt                  string `bson:"updatedAt" json:"updatedAt"`
+	ID                         string  `bson:"_id" json:"_id"`
+	PublicKeyHex               string  `bson:"publicKeyHex" json:"publicKeyHex"`
+	WithdrawalCredentialsHex   string  `bson:"withdrawalCredentialsHex" json:"withdrawalCredentialsHex"`
+	Balance                    string  `bson:"balance,omitempty" json:"balance,omitempty"`
+	EffectiveBalance           string  `bson:"effectiveBalance" json:"effectiveBalance"`
+	Status                     string  `bson:"status,omitempty" json:"status,omitempty"`
+	RandaoCommitment           string  `bson:"randaoCommitment,omitempty" json:"randaoCommitment,omitempty"`
+	Slashed                    bool    `bson:"slashed" json:"slashed"`
+	ActivationEligibilityEpoch string  `bson:"activationEligibilityEpoch" json:"activationEligibilityEpoch"`
+	ActivationEpoch            string  `bson:"activationEpoch" json:"activationEpoch"`
+	ExitEpoch                  string  `bson:"exitEpoch" json:"exitEpoch"`
+	WithdrawableEpoch          string  `bson:"withdrawableEpoch" json:"withdrawableEpoch"`
+	SlotNumber                 string  `bson:"slotNumber" json:"slotNumber"`
+	IsLeader                   bool    `bson:"isLeader" json:"isLeader"`
+	Epoch                      string  `bson:"epoch" json:"epoch"`
+	UpdatedAt                  string  `bson:"updatedAt" json:"updatedAt"`
+	InactivityScore            *uint64 `bson:"inactivityScore,omitempty" json:"inactivityScore,omitempty"`
+	CorrectlyVotedSource       *bool   `bson:"correctlyVotedSource,omitempty" json:"correctlyVotedSource,omitempty"`
+	CorrectlyVotedTarget       *bool   `bson:"correctlyVotedTarget,omitempty" json:"correctlyVotedTarget,omitempty"`
+	CorrectlyVotedHead         *bool   `bson:"correctlyVotedHead,omitempty" json:"correctlyVotedHead,omitempty"`
+	PerformanceEpoch           string  `bson:"performanceEpoch,omitempty" json:"performanceEpoch,omitempty"`
 }
 
 // GetValidatorStatus computes the validator status based on current epoch
@@ -139,6 +147,7 @@ type StateValidatorDetails struct {
 	ActivationEpoch            string `json:"activation_epoch"`
 	ExitEpoch                  string `json:"exit_epoch"`
 	WithdrawableEpoch          string `json:"withdrawable_epoch"`
+	RandaoCommitment           string `json:"randao_commitment"`
 }
 
 // SummaryStatus preserves the explorer's four exclusive status buckets.

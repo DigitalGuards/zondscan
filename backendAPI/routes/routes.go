@@ -40,6 +40,7 @@ import (
 //	market:orderbook           3s  /market/orderbook         MEXC snapshot or short failure backoff
 //	market:fundflow:<v>:<w>   30s  /market/fundflow          stored-trade rollup per venue+window
 //	qns:<deployment>:<name>   15s  /qns/resolve/:name        deployment checks and forward records
+//	beacon:sync-committee     15s  /beacon/sync-committee    current and next sync committee snapshot
 //
 // Staleness contract:
 //   - Endpoints embedding `latestBlock` carry the cache window as their
@@ -153,6 +154,11 @@ func UserRoute(router *gin.Engine) {
 	router.GET("/validator/:id", handleValidator)
 	router.GET("/slashings", handleSlashings)
 	router.GET("/validator-set-changes", handleValidatorSetChanges)
+	router.GET("/beacon/deposits", handleBeaconDeposits)
+	router.GET("/beacon/exits", handleBeaconExits)
+	router.GET("/beacon/sync-committee", handleBeaconSyncCommittee)
+	router.GET("/beacon/blocks/telemetry", handleBeaconBlocksTelemetry)
+	router.GET("/beacon/slot/:slot/telemetry", handleBeaconSlotTelemetry)
 	router.GET("/transactions", handleTransactions)
 	router.GET("/contracts/counts", handleContractsCounts)
 	router.GET("/contracts", handleContracts)

@@ -3390,5 +3390,5 @@
     "background_color": "#0b0d13"
   },
   "securityTxt": "# zondscan.com security contact, per RFC 9116.\n# Provided by DigitalGuards (KvK 91987482).\n\nContact: mailto:security@digitalguards.nl\nEncryption: https://zondscan.com/pgp-key.txt\n# PGP key fingerprint: EAE7 9D7C 2805 9C17 4870  13CB BE48 C074 FFF0 495D\nExpires: 2027-07-12T00:00:00.000Z\nPreferred-Languages: en, nl\nCanonical: https://zondscan.com/.well-known/security.txt\nPolicy: https://qrlwallet.com/security\n",
-  "openapiSha256": "65155419352ad23c2b752bb4b5a00f770393b68a3ba67f8cfa06d22bceaef5d7"
+  "openapiSha256": "1fce38ce5d97ac50afefec6496b8c2d3cd33a84351f75d9d684b4877218b8f52"
 }
