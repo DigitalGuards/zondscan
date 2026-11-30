@@ -19,23 +19,32 @@ import (
 // Historical summaries are written only by the finalized state walker.
 func StoreValidators(ctx context.Context, validators []models.StateValidator, currentEpoch string) error {
 	writes := make([]mongo.WriteModel, 0, len(validators))
+	updatedAt := strconv.FormatInt(time.Now().Unix(), 10)
 	for _, v := range validators {
 		if _, err := v.SummaryStatus(); err != nil {
 			return err
 		}
-		doc := models.ValidatorDocument{
-			ID:                         v.Index,
-			PublicKeyHex:               strings.TrimPrefix(v.Validator.Pubkey, "0x"),
-			WithdrawalCredentialsHex:   strings.TrimPrefix(v.Validator.WithdrawalRecipient, "0x"),
-			EffectiveBalance:           v.Validator.EffectiveBalance,
-			Slashed:                    v.Validator.Slashed,
-			ActivationEligibilityEpoch: v.Validator.ActivationEligibilityEpoch,
-			ActivationEpoch:            v.Validator.ActivationEpoch,
-			ExitEpoch:                  v.Validator.ExitEpoch,
-			WithdrawableEpoch:          v.Validator.WithdrawableEpoch,
-			Epoch:                      currentEpoch, UpdatedAt: strconv.FormatInt(time.Now().Unix(), 10),
+		fields := bson.M{
+			"publicKeyHex":               strings.TrimPrefix(v.Validator.Pubkey, "0x"),
+			"withdrawalCredentialsHex":   strings.TrimPrefix(v.Validator.WithdrawalRecipient, "0x"),
+			"balance":                    v.Balance,
+			"effectiveBalance":           v.Validator.EffectiveBalance,
+			"status":                     v.Status,
+			"slashed":                    v.Validator.Slashed,
+			"activationEligibilityEpoch": v.Validator.ActivationEligibilityEpoch,
+			"activationEpoch":            v.Validator.ActivationEpoch,
+			"exitEpoch":                  v.Validator.ExitEpoch,
+			"withdrawableEpoch":          v.Validator.WithdrawableEpoch,
+			"epoch":                      currentEpoch,
+			"updatedAt":                  updatedAt,
 		}
-		writes = append(writes, mongo.NewUpdateOneModel().SetFilter(bson.M{"_id": doc.ID}).SetUpdate(bson.M{"$set": doc}).SetUpsert(true))
+		if commitment := strings.TrimPrefix(v.Validator.RandaoCommitment, "0x"); commitment != "" {
+			fields["randaoCommitment"] = commitment
+		}
+		writes = append(writes, mongo.NewUpdateOneModel().
+			SetFilter(bson.M{"_id": v.Index}).
+			SetUpdate(bson.M{"$set": fields}).
+			SetUpsert(true))
 	}
 	if len(writes) == 0 {
 		return nil

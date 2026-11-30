@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -74,6 +75,69 @@ func missingHistoricalState(body string) bool {
 
 func (c *SlotAssignmentClient) get(ctx context.Context, path string, result any) error {
 	return c.getWithLimit(ctx, path, result, maxBeaconResponse)
+}
+
+func (c *SlotAssignmentClient) post(ctx context.Context, path string, payload any, result any) error {
+	return c.postWithLimit(ctx, path, payload, result, maxBeaconResponse)
+}
+
+func (c *SlotAssignmentClient) postWithLimit(ctx context.Context, path string, payload any, result any, responseLimit int) error {
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return errors.New("encode beacon request failed")
+	}
+	c.requestMu.Lock()
+	defer c.requestMu.Unlock()
+	if c.baseURL == "" {
+		return errors.New("BEACONCHAIN_API is required")
+	}
+	if wait := time.Until(c.nextRequest); wait > 0 {
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	c.nextRequest = time.Now().Add(c.interval)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return errors.New("invalid beacon API URL")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("beacon request failed or timed out")
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(responseLimit)+1))
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		return errors.New("read beacon response failed")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return &beaconStatusError{
+			status:       resp.StatusCode,
+			missingBlock: resp.StatusCode == http.StatusNotFound && len(body) <= responseLimit && missingBeaconBlock(string(body)),
+			unavailable:  (resp.StatusCode == 400 || resp.StatusCode == 404 || resp.StatusCode == 500) && missingHistoricalState(string(body)),
+		}
+	}
+	if len(body) > responseLimit {
+		return errors.New("beacon response exceeds size limit")
+	}
+	if err := json.Unmarshal(body, result); err != nil {
+		return errors.New("invalid beacon JSON response")
+	}
+	return nil
 }
 
 func (c *SlotAssignmentClient) getWithLimit(ctx context.Context, path string, result any, responseLimit int) error {

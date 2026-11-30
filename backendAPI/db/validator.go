@@ -79,8 +79,11 @@ func ReturnValidators(pageToken string) (*models.ValidatorResponse, error) {
 			Address:                  d.PublicKeyHex,
 			WithdrawalCredentialsHex: d.WithdrawalCredentialsHex,
 			Status:                   status,
+			BeaconStatus:             d.Status,
 			Age:                      age,
 			StakedAmount:             d.EffectiveBalance,
+			Balance:                  d.Balance,
+			InactivityScore:          d.InactivityScore,
 			IsActive:                 isActive,
 		})
 
@@ -256,21 +259,31 @@ func GetValidatorByID(id string) (*models.ValidatorDetailResponse, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read validator changes: %w", err)
 	}
+	inSyncCommittee := IsValidatorInCurrentSyncCommittee(ctx, doc.ID)
 	return &models.ValidatorDetailResponse{
 		SlashingEvents: events, SlashingEventsTotal: eventTotal,
 		ValidatorSetChanges: changes, ValidatorSetChangesTotal: changeTotal,
 		Index:                      doc.ID,
 		PublicKeyHex:               doc.PublicKeyHex,
 		WithdrawalCredentialsHex:   doc.WithdrawalCredentialsHex,
+		Balance:                    doc.Balance,
 		EffectiveBalance:           doc.EffectiveBalance,
+		RandaoCommitment:           doc.RandaoCommitment,
 		Slashed:                    doc.Slashed,
 		ActivationEligibilityEpoch: doc.ActivationEligibilityEpoch,
 		ActivationEpoch:            doc.ActivationEpoch,
 		ExitEpoch:                  doc.ExitEpoch,
 		WithdrawableEpoch:          doc.WithdrawableEpoch,
 		Status:                     status,
+		BeaconStatus:               doc.Status,
 		Age:                        age,
 		CurrentEpoch:               fmt.Sprintf("%d", currentEpoch),
+		InSyncCommittee:            inSyncCommittee,
+		InactivityScore:            doc.InactivityScore,
+		CorrectlyVotedSource:       doc.CorrectlyVotedSource,
+		CorrectlyVotedTarget:       doc.CorrectlyVotedTarget,
+		CorrectlyVotedHead:         doc.CorrectlyVotedHead,
+		PerformanceEpoch:           doc.PerformanceEpoch,
 	}, nil
 }
 

@@ -247,6 +247,7 @@ func main() {
 	synchroniser.StartSlotAssignmentSync(stopCh)
 	synchroniser.StartValidatorHistorySync(stopCh)
 	synchroniser.StartValidatorSync(stopCh)
+	synchroniser.StartBeaconConsensusSync(stopCh)
 
 	// Phase 3a: start the off-chain NFT collection metadata fetcher.
 	// Background goroutine that polls contractCode for unfetched

@@ -40,6 +40,10 @@ const (
 	withdrawalsCollName                  = "withdrawals"
 	eventLogsCollName                    = "eventLogs"
 	tokenApprovalsCollName               = "tokenApprovals"
+	beaconDepositsCollName               = "beaconDeposits"
+	voluntaryExitsCollName               = "voluntaryExits"
+	beaconBlockTelemetryCollName         = "beaconBlockTelemetry"
+	syncCommitteesCollName               = "syncCommittees"
 )
 
 // Collection handles. These are populated by ConnectDB once the client is
@@ -83,4 +87,8 @@ var (
 	WithdrawalsCollection                  *mongo.Collection
 	EventLogsCollection                    *mongo.Collection
 	TokenApprovalsCollection               *mongo.Collection
+	BeaconDepositsCollection               *mongo.Collection
+	VoluntaryExitsCollection               *mongo.Collection
+	BeaconBlockTelemetryCollection         *mongo.Collection
+	SyncCommitteesCollection               *mongo.Collection
 )

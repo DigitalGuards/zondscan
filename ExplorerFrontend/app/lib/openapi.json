@@ -3099,6 +3099,168 @@
           "500": { "$ref": "#/components/responses/InternalError" }
         }
       }
+    },
+    "/api/beacon/deposits": {
+      "get": {
+        "tags": ["Validators & Epochs"],
+        "operationId": "getBeaconDeposits",
+        "summary": "Paginated beacon validator staking deposits",
+        "description": "Staking deposits included in finalized beacon blocks, newest first, optionally filtered by validator public key or withdrawal recipient.",
+        "parameters": [
+          { "name": "pubkey", "in": "query", "description": "Optional validator hex public key filter.", "schema": { "type": "string" } },
+          { "name": "recipient", "in": "query", "description": "Optional withdrawal recipient address filter.", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "description": "Page number, starting at 1.", "schema": { "type": "integer", "default": 1, "minimum": 1 } },
+          { "name": "limit", "in": "query", "description": "Items per page. Capped at 100.", "schema": { "type": "integer", "default": 25, "minimum": 1, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of beacon staking deposits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deposits": { "type": "array", "items": { "$ref": "#/components/schemas/BeaconDepositRecord" } },
+                    "total": { "type": "integer" },
+                    "page": { "type": "integer" },
+                    "limit": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid pubkey or recipient filter.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/api/beacon/exits": {
+      "get": {
+        "tags": ["Validators & Epochs"],
+        "operationId": "getBeaconVoluntaryExits",
+        "summary": "Paginated validator voluntary exits",
+        "description": "Signed validator voluntary exits included in finalized beacon blocks, newest first.",
+        "parameters": [
+          { "name": "validator", "in": "query", "description": "Optional validator numeric index filter.", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "description": "Page number, starting at 1.", "schema": { "type": "integer", "default": 1, "minimum": 1 } },
+          { "name": "limit", "in": "query", "description": "Items per page. Capped at 100.", "schema": { "type": "integer", "default": 25, "minimum": 1, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of validator voluntary exits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "exits": { "type": "array", "items": { "$ref": "#/components/schemas/VoluntaryExitRecord" } },
+                    "total": { "type": "integer" },
+                    "page": { "type": "integer" },
+                    "limit": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid validator index filter.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/api/beacon/sync-committee": {
+      "get": {
+        "tags": ["Validators & Epochs"],
+        "operationId": "getBeaconSyncCommittee",
+        "summary": "Current and next sync committee rosters",
+        "description": "Current and next beacon sync committee validator index rosters along with recent average sync participation percentage.",
+        "responses": {
+          "200": {
+            "description": "Current and next sync committee rosters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "current": { "$ref": "#/components/schemas/SyncCommitteeRecord" },
+                    "next": { "$ref": "#/components/schemas/SyncCommitteeRecord" },
+                    "recentParticipationPct": { "type": "number" },
+                    "recentParticipationSample": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/api/beacon/blocks/telemetry": {
+      "get": {
+        "tags": ["Validators & Epochs"],
+        "operationId": "getBeaconBlocksTelemetry",
+        "summary": "Paginated per-slot beacon consensus telemetry",
+        "description": "Per-slot consensus telemetry including graffiti, attestation count, sync committee participation, and proposer block rewards.",
+        "parameters": [
+          { "name": "proposer", "in": "query", "description": "Optional proposer validator numeric index filter.", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "description": "Page number, starting at 1.", "schema": { "type": "integer", "default": 1, "minimum": 1 } },
+          { "name": "limit", "in": "query", "description": "Items per page. Capped at 100.", "schema": { "type": "integer", "default": 25, "minimum": 1, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of per-slot beacon consensus telemetry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slots": { "type": "array", "items": { "$ref": "#/components/schemas/BeaconBlockTelemetry" } },
+                    "total": { "type": "integer" },
+                    "page": { "type": "integer" },
+                    "limit": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid proposer index filter.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/api/beacon/slot/{slot}/telemetry": {
+      "get": {
+        "tags": ["Validators & Epochs"],
+        "operationId": "getBeaconSlotTelemetry",
+        "summary": "Consensus telemetry for one beacon slot",
+        "description": "Returns graffiti, sync committee participation, operation counts, and proposer rewards for a single indexed beacon slot.",
+        "parameters": [
+          { "name": "slot", "in": "path", "required": true, "description": "Non-negative beacon slot number.", "schema": { "type": "integer", "minimum": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consensus telemetry for the requested slot.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BeaconBlockTelemetry" } } }
+          },
+          "400": {
+            "description": "Invalid slot number.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "404": {
+            "description": "Slot telemetry not found.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
     }
   },
   "components": {
@@ -3946,6 +4108,60 @@
           "blockNumber": { "type": "string" },
           "blockNumberInt": { "type": "integer" },
           "blockTimestamp": { "type": "integer" }
+        }
+      },
+      "BeaconDepositRecord": {
+        "type": "object",
+        "properties": {
+          "slot": { "type": "integer" },
+          "epoch": { "type": "integer" },
+          "depositIndex": { "type": "integer" },
+          "pubkey": { "type": "string" },
+          "withdrawalRecipient": { "type": "string" },
+          "amountShor": { "type": "string" },
+          "randaoCommitment": { "type": "string" },
+          "timestamp": { "type": "integer" }
+        }
+      },
+      "VoluntaryExitRecord": {
+        "type": "object",
+        "properties": {
+          "validatorIndex": { "type": "string" },
+          "exitEpoch": { "type": "integer" },
+          "slot": { "type": "integer" },
+          "blockEpoch": { "type": "integer" },
+          "timestamp": { "type": "integer" }
+        }
+      },
+      "BeaconBlockTelemetry": {
+        "type": "object",
+        "properties": {
+          "slot": { "type": "integer" },
+          "epoch": { "type": "integer" },
+          "proposerIndex": { "type": "string" },
+          "timestamp": { "type": "integer" },
+          "graffiti": { "type": "string" },
+          "graffitiText": { "type": "string" },
+          "attestationCount": { "type": "integer" },
+          "depositCount": { "type": "integer" },
+          "executionDepositCount": { "type": "string" },
+          "voluntaryExitCount": { "type": "integer" },
+          "syncParticipationCount": { "type": "integer" },
+          "syncCommitteeSize": { "type": "integer" },
+          "proposerRewardTotal": { "type": "string" },
+          "proposerRewardAttestations": { "type": "string" },
+          "proposerRewardSyncAggregate": { "type": "string" },
+          "proposerRewardSlashings": { "type": "string" }
+        }
+      },
+      "SyncCommitteeRecord": {
+        "type": "object",
+        "properties": {
+          "period": { "type": "integer" },
+          "startEpoch": { "type": "integer" },
+          "endEpoch": { "type": "integer" },
+          "validators": { "type": "array", "items": { "type": "string" } },
+          "updatedAt": { "type": "integer" }
         }
       }
     }

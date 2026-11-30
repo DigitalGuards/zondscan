@@ -699,6 +699,68 @@ func initializeCollections(db *mongo.Database) {
 		Logger.Warn("Could not create tokenApprovals indexes", zap.Error(err))
 	}
 
+	beaconDepositsCol := db.Collection(BEACON_DEPOSITS_COLLECTION)
+	_, err = beaconDepositsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}, {Key: "depositIndex", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_slot_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "pubkey", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_pubkey_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "withdrawalRecipient", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_recipient_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create beaconDeposits indexes", zap.Error(err))
+	}
+
+	voluntaryExitsCol := db.Collection(VOLUNTARY_EXITS_COLLECTION)
+	_, err = voluntaryExitsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "exitEpoch", Value: -1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("voluntary_exits_epoch_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}},
+			Options: options.Index().SetName("voluntary_exits_slot_desc_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create voluntaryExits indexes", zap.Error(err))
+	}
+
+	telemetryCol := db.Collection(BEACON_BLOCK_TELEMETRY_COLLECTION)
+	_, err = telemetryCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_slot_desc_idx").SetUnique(true),
+		},
+		{
+			Keys:    bson.D{{Key: "epoch", Value: -1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_epoch_slot_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "proposerIndex", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_proposer_slot_desc_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create beaconBlockTelemetry indexes", zap.Error(err))
+	}
+
+	syncCommitteesCol := db.Collection(SYNC_COMMITTEES_COLLECTION)
+	_, err = syncCommitteesCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "period", Value: -1}},
+		Options: options.Index().SetName("sync_committees_period_desc_idx"),
+	})
+	if err != nil {
+		Logger.Warn("Could not create syncCommittees indexes", zap.Error(err))
+	}
+
 	Logger.Info("All collections initialized successfully")
 }
 
