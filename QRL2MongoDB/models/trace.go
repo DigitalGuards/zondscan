@@ -29,6 +29,7 @@ type TraceResult struct {
 	Calls        []Call `json:"calls"`
 	Value        string `json:"value"`
 	Error        string `json:"error"`
+	RevertReason string `json:"revertReason"`
 	TraceAddress []int  `json:"traceAddress"`
 }
 
@@ -36,14 +37,15 @@ type TraceResult struct {
 // via Calls; a non-empty Error marks the frame (and its whole subtree)
 // as reverted.
 type Call struct {
-	From    string `json:"from"`
-	Gas     string `json:"gas"`
-	GasUsed string `json:"gasUsed"`
-	To      string `json:"to"`
-	Input   string `json:"input"`
-	Output  string `json:"output"`
-	Value   string `json:"value"`
-	Type    string `json:"type"`
-	Error   string `json:"error"`
-	Calls   []Call `json:"calls"`
+	From         string `json:"from"`
+	Gas          string `json:"gas"`
+	GasUsed      string `json:"gasUsed"`
+	To           string `json:"to"`
+	Input        string `json:"input"`
+	Output       string `json:"output"`
+	Value        string `json:"value"`
+	Type         string `json:"type"`
+	Error        string `json:"error"`
+	RevertReason string `json:"revertReason"`
+	Calls        []Call `json:"calls"`
 }

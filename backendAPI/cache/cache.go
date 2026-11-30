@@ -23,6 +23,8 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
+const defaultMaxEntries = 4096
+
 type entry struct {
 	val     interface{}
 	expires time.Time
@@ -30,13 +32,26 @@ type entry struct {
 
 // TTLCache is concurrent-safe. Zero value is not usable, call New().
 type TTLCache struct {
-	mu    sync.RWMutex
-	store map[string]entry
-	sf    singleflight.Group
+	mu         sync.RWMutex
+	store      map[string]entry
+	maxEntries int
+	sf         singleflight.Group
 }
 
 func New() *TTLCache {
-	return &TTLCache{store: make(map[string]entry)}
+	return NewWithMaxEntries(defaultMaxEntries)
+}
+
+// NewWithMaxEntries creates a TTLCache with an upper bound on resident keys.
+// A non-positive cap falls back to defaultMaxEntries.
+func NewWithMaxEntries(maxEntries int) *TTLCache {
+	if maxEntries <= 0 {
+		maxEntries = defaultMaxEntries
+	}
+	return &TTLCache{
+		store:      make(map[string]entry),
+		maxEntries: maxEntries,
+	}
 }
 
 // GetOrCompute returns the cached value for key if it's still fresh.
@@ -93,10 +108,41 @@ func (c *TTLCache) computeAndStore(
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now()
 	c.mu.Lock()
-	c.store[key] = entry{val: val, expires: time.Now().Add(ttl)}
+	if _, exists := c.store[key]; !exists && c.maxEntries > 0 && len(c.store) >= c.maxEntries {
+		c.evictLocked(now)
+	}
+	c.store[key] = entry{val: val, expires: now.Add(ttl)}
 	c.mu.Unlock()
 	return val, nil
+}
+
+// evictLocked frees capacity while c.mu is held. First drops all expired
+// entries; if the map is still at capacity, removes the entry with the earliest
+// expiration timestamp so unbounded key churn cannot grow memory indefinitely.
+func (c *TTLCache) evictLocked(now time.Time) {
+	for k, e := range c.store {
+		if now.After(e.expires) {
+			delete(c.store, k)
+		}
+	}
+	if len(c.store) < c.maxEntries {
+		return
+	}
+	var oldestKey string
+	var oldestExp time.Time
+	first := true
+	for k, e := range c.store {
+		if first || e.expires.Before(oldestExp) {
+			oldestKey = k
+			oldestExp = e.expires
+			first = false
+		}
+	}
+	if !first {
+		delete(c.store, oldestKey)
+	}
 }
 
 func (c *TTLCache) get(key string) (interface{}, bool) {

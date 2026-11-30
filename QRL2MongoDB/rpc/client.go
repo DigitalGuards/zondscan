@@ -94,9 +94,13 @@ func rpcCall(method string, params []interface{}, out interface{}) error {
 
 // CallContractMethod makes a qrl_call to a contract method and returns the result
 func CallContractMethod(contractAddress string, methodSig string) (string, error) {
+	sigPreview := methodSig
+	if len(sigPreview) > 10 {
+		sigPreview = sigPreview[:10] + "..."
+	}
 	zap.L().Debug("Calling contract method",
 		zap.String("contractAddress", contractAddress),
-		zap.String("methodSig", methodSig[:10]+"...")) // Log just the beginning of the signature for brevity
+		zap.String("methodSig", sigPreview))
 
 	// Ensure contract address has Q prefix for QRL RPC
 	contractAddress = validation.ConvertToQAddress(contractAddress)

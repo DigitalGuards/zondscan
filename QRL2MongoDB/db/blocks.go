@@ -1144,7 +1144,11 @@ func refreshPendingBlockTransactions(
 	filter["ingestionState"] = bson.M{"$ne": BlockIngestionComplete}
 	ctx, cancel := context.WithTimeout(context.Background(), DBTimeout)
 	defer cancel()
-	updated, err := update(ctx, filter, bson.M{"$set": bson.M{"result.transactions": block.Result.Transactions}})
+	updated, err := update(ctx, filter, bson.M{"$set": bson.M{
+		"result.transactions":     block.Result.Transactions,
+		"result.baseFeeBurnedWei": block.Result.BaseFeeBurnedWei,
+		"result.priorityTipsWei":  block.Result.PriorityTipsWei,
+	}})
 	if err != nil {
 		return err
 	}
@@ -1686,6 +1690,28 @@ func Rollback(blockNumber string) error {
 			if _, err := pendingContracts.DeleteMany(sessCtx, companionFilter); err != nil {
 				return nil, fmt.Errorf("rollback: failed to delete pending contract work: %w", err)
 			}
+			withdrawalsCol := configs.GetCollection(configs.DB, WithdrawalsCollectionName)
+			if _, err := withdrawalsCol.DeleteMany(sessCtx, companionFilter); err != nil {
+				return nil, fmt.Errorf("rollback: failed to delete withdrawals rows: %w", err)
+			}
+			eventLogsCol := configs.GetCollection(configs.DB, EventLogsCollectionName)
+			if _, err := eventLogsCol.DeleteMany(sessCtx, companionFilter); err != nil {
+				return nil, fmt.Errorf("rollback: failed to delete eventLogs rows: %w", err)
+			}
+			tokenApprovalsCol := configs.GetCollection(configs.DB, TokenApprovalsCollectionName)
+			if _, err := tokenApprovalsCol.DeleteMany(sessCtx, companionFilter); err != nil {
+				return nil, fmt.Errorf("rollback: failed to delete tokenApprovals rows: %w", err)
+			}
+		}
+
+		// Remove rolled-back heights from gasHistory so orphaned block metrics
+		// cannot linger in /gas/history after a chain reorganization.
+		gasHistoryCol := configs.GetCollection(configs.DB, GasHistoryCollection)
+		if _, err := gasHistoryCol.DeleteMany(
+			sessCtx,
+			bson.M{"blockNumberInt": bson.M{"$gt": rollbackTo}},
+		); err != nil {
+			return nil, fmt.Errorf("rollback: failed to delete gasHistory rows: %w", err)
 		}
 
 		// Rollback must move the high-water mark backward. Use the transaction
@@ -1821,37 +1847,42 @@ func contractRollbackFilter(blockNumbers, blockHashes, transactionHashes, addres
 	return bson.M{"$or": branches}
 }
 
-// UpdateBlockSizeCollection updates the averageBlockSize collection with size data
-// This should be called periodically to maintain up-to-date block size data
+const blockSizeHistoryLimit = 10000
+
+// UpdateBlockSizeCollection updates the averageBlockSize collection with size
+// data from recent completed blocks. Computes the replacement batch before
+// clearing existing rows so a failed aggregation never leaves the collection empty.
 func UpdateBlockSizeCollection() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	// Clean up existing data first
-	_, err := configs.AverageBlockSizeCollections.DeleteMany(ctx, bson.M{})
-	if err != nil {
-		configs.Logger.Error("Failed to clean up block size collection",
-			zap.Error(err))
-		return err
-	}
-
-	// Set up aggregation pipeline to compute block sizes
-	// We'll take all blocks, sort by timestamp, and include basic info and size
+	// Sort newest-first on the indexed numeric blockNumberInt and cap the window
+	// so memory stays bounded even on long chains.
 	pipeline := []bson.M{
 		{
-			"$sort": bson.M{"result.timestamp": 1},
+			"$match": bson.M{"ingestionState": BlockIngestionComplete},
+		},
+		{
+			"$sort": bson.M{"blockNumberInt": -1},
+		},
+		{
+			"$limit": blockSizeHistoryLimit,
+		},
+		{
+			"$sort": bson.M{"blockNumberInt": 1},
 		},
 		{
 			"$project": bson.M{
+				"_id":              0,
 				"blockNumber":      "$result.number",
 				"timestamp":        "$result.timestamp",
 				"size":             "$result.size",
-				"transactionCount": bson.M{"$size": "$result.transactions"},
+				"transactionCount": bson.M{"$size": bson.M{"$ifNull": []interface{}{"$result.transactions", []interface{}{}}}},
 			},
 		},
 	}
 
-	// Execute the pipeline
+	// Execute the pipeline before modifying existing rows.
 	cursor, err := configs.BlocksCollections.Aggregate(ctx, pipeline)
 	if err != nil {
 		configs.Logger.Error("Failed to aggregate block sizes",
@@ -1860,7 +1891,6 @@ func UpdateBlockSizeCollection() error {
 	}
 	defer cursor.Close(ctx)
 
-	// Process the results
 	var blockSizes []interface{}
 	for cursor.Next(ctx) {
 		var result bson.M
@@ -1869,25 +1899,30 @@ func UpdateBlockSizeCollection() error {
 				zap.Error(err))
 			continue
 		}
-
-		// Add to our block sizes
 		blockSizes = append(blockSizes, result)
 	}
-
-	// Insert the processed block sizes
-	if len(blockSizes) > 0 {
-		_, err = configs.AverageBlockSizeCollections.InsertMany(ctx, blockSizes)
-		if err != nil {
-			configs.Logger.Error("Failed to insert block sizes",
-				zap.Error(err))
-			return err
-		}
-
-		configs.Logger.Info("Updated block size collection",
-			zap.Int("count", len(blockSizes)))
-	} else {
-		configs.Logger.Warn("No block sizes to update")
+	if err := cursor.Err(); err != nil {
+		configs.Logger.Error("Block sizes cursor error", zap.Error(err))
+		return err
 	}
 
+	if len(blockSizes) == 0 {
+		configs.Logger.Warn("No block sizes to update")
+		return nil
+	}
+
+	if _, err := configs.AverageBlockSizeCollections.DeleteMany(ctx, bson.M{}); err != nil {
+		configs.Logger.Error("Failed to clean up block size collection",
+			zap.Error(err))
+		return err
+	}
+	if _, err := configs.AverageBlockSizeCollections.InsertMany(ctx, blockSizes); err != nil {
+		configs.Logger.Error("Failed to insert block sizes",
+			zap.Error(err))
+		return err
+	}
+
+	configs.Logger.Info("Updated block size collection",
+		zap.Int("count", len(blockSizes)))
 	return nil
 }

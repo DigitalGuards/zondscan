@@ -33,6 +33,10 @@ func (e *RPCError) Error() string {
 	return fmt.Sprintf("rpc error %d: %s", e.Code, e.Message)
 }
 
+// maxNodeRPCResponseBytes caps upstream JSON-RPC responses so a misbehaving
+// or compromised node cannot exhaust API server memory on a single call.
+const maxNodeRPCResponseBytes = 16 << 20 // 16 MiB
+
 // Default upstream HTTP client tuned for short-lived JSON-RPC calls.
 // Pulled to package-level so every call shares the connection pool
 // (keep-alive saves a TCP+TLS handshake per request).
@@ -97,9 +101,12 @@ func NodeRPC(ctx context.Context, method string, params []interface{}) (json.Raw
 		return nil, nil, fmt.Errorf("rpc transport: HTTP %d", resp.StatusCode)
 	}
 
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxNodeRPCResponseBytes+1))
 	if err != nil {
 		return nil, nil, fmt.Errorf("rpc read body: %w", err)
+	}
+	if len(raw) > maxNodeRPCResponseBytes {
+		return nil, nil, fmt.Errorf("rpc response exceeds %d bytes", maxNodeRPCResponseBytes)
 	}
 
 	var parsed struct {

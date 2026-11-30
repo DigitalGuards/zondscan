@@ -99,7 +99,8 @@ func RegisterContractCallRoute(router *gin.Engine) {
 
 		raw, rpcErr, err := db.NodeRPC(ctx, "qrl_call", []interface{}{callObj, "latest"})
 		if err != nil {
-			c.JSON(http.StatusBadGateway, gin.H{"error": "node call failed: " + err.Error()})
+			log.Printf("contract_call: NodeRPC(%s) failed: %v", req.To, err)
+			c.JSON(http.StatusBadGateway, gin.H{"error": "upstream node call failed"})
 			return
 		}
 		if rpcErr != nil {

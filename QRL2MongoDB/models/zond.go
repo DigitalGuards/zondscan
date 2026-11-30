@@ -43,26 +43,39 @@ type Withdrawal struct {
 	Amount         string `json:"amount"`
 }
 
+type AccessTuple struct {
+	Address     string   `json:"address" bson:"address"`
+	StorageKeys []string `json:"storageKeys" bson:"storageKeys"`
+}
+
 type Transaction struct {
-	BlockHash        string `json:"blockHash"`
-	BlockNumber      string `json:"blockNumber"`
-	From             string `json:"from"`
-	Gas              string `json:"gas"`
-	GasPrice         string `json:"gasPrice"`
-	Hash             string `json:"hash"`
-	Nonce            string `json:"nonce"`
-	To               string `json:"to"`
-	TransactionIndex string `json:"transactionIndex"`
-	Type             string `json:"type"`
-	Value            string `json:"value"`
-	ChainID          string `json:"chainId"`
-	Signature        string `json:"signature"`
-	PublicKey        string `json:"publicKey"`
+	BlockHash            string        `json:"blockHash"`
+	BlockNumber          string        `json:"blockNumber"`
+	From                 string        `json:"from"`
+	Gas                  string        `json:"gas"`
+	GasPrice             string        `json:"gasPrice"`
+	MaxFeePerGas         string        `json:"maxFeePerGas,omitempty" bson:"maxFeePerGas,omitempty"`
+	MaxPriorityFeePerGas string        `json:"maxPriorityFeePerGas,omitempty" bson:"maxPriorityFeePerGas,omitempty"`
+	AccessList           []AccessTuple `json:"accessList,omitempty" bson:"accessList,omitempty"`
+	Hash                 string        `json:"hash"`
+	Nonce                string        `json:"nonce"`
+	To                   string        `json:"to"`
+	TransactionIndex     string        `json:"transactionIndex"`
+	Type                 string        `json:"type"`
+	Value                string        `json:"value"`
+	ChainID              string        `json:"chainId"`
+	Descriptor           string        `json:"descriptor,omitempty" bson:"descriptor,omitempty"`
+	ExtraParams          string        `json:"extraParams,omitempty" bson:"extraParams,omitempty"`
+	Signature            string        `json:"signature"`
+	PublicKey            string        `json:"publicKey"`
 	// The node calls calldata input; existing MongoDB rows use data.
 	Data              string `json:"input" bson:"data"`
 	Status            string `json:"status"`
 	GasUsed           string `json:"gasUsed,omitempty" bson:"gasUsed,omitempty"`
 	EffectiveGasPrice string `json:"effectiveGasPrice,omitempty" bson:"effectiveGasPrice,omitempty"`
+	BaseFeeBurnedWei  string `json:"baseFeeBurnedWei,omitempty" bson:"baseFeeBurnedWei,omitempty"`
+	PriorityTipWei    string `json:"priorityTipWei,omitempty" bson:"priorityTipWei,omitempty"`
+	RevertReason      string `json:"revertReason,omitempty" bson:"revertReason,omitempty"`
 }
 
 type Result struct {
@@ -84,6 +97,8 @@ type Result struct {
 	PrevRandao       string        `json:"prevRandao"`
 	Withdrawals      []Withdrawal  `json:"withdrawals"`
 	WithdrawalsRoot  string        `json:"withdrawalsRoot"`
+	BaseFeeBurnedWei string        `json:"baseFeeBurnedWei,omitempty" bson:"baseFeeBurnedWei,omitempty"`
+	PriorityTipsWei  string        `json:"priorityTipsWei,omitempty" bson:"priorityTipsWei,omitempty"`
 }
 
 type JsonRPC struct {

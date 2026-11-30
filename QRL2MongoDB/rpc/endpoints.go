@@ -296,6 +296,10 @@ func DoNodeRPC(reqBody []byte) ([]byte, error) {
 	return doNodeRPC(context.Background(), reqBody, 3)
 }
 
+// maxNodeRPCResponseBytes bounds JSON-RPC HTTP response bodies so an oversized
+// upstream payload cannot exhaust syncer memory.
+const maxNodeRPCResponseBytes = 64 << 20 // 64 MiB
+
 // postWithRetry executes the request against a single URL with the given
 // retry budget and the existing exponential-backoff schedule (1s, 2s, 4s),
 // honouring ctx for the request and the backoff waits.
@@ -316,12 +320,17 @@ func postWithRetry(ctx context.Context, url string, reqBody []byte, retries int)
 		resp, err := GetHTTPClient().Do(req)
 		if err == nil && resp != nil {
 			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-				body, readErr := io.ReadAll(resp.Body)
+				body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxNodeRPCResponseBytes+1))
 				resp.Body.Close()
 				if readErr == nil {
-					return body, nil
+					if len(body) > maxNodeRPCResponseBytes {
+						lastErr = fmt.Errorf("RPC response exceeds %d bytes", maxNodeRPCResponseBytes)
+					} else {
+						return body, nil
+					}
+				} else {
+					lastErr = readErr
 				}
-				lastErr = readErr
 			} else {
 				lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
 				resp.Body.Close()

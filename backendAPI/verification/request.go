@@ -1,6 +1,7 @@
 package verification
 
 import (
+	"encoding/hex"
 	"fmt"
 	"path"
 	"regexp"
@@ -8,6 +9,7 @@ import (
 	"strings"
 
 	"backendAPI/models"
+	"backendAPI/qrladdress"
 )
 
 const (
@@ -21,9 +23,19 @@ const (
 	// maxSourcePathBytes and maxSourcePathSegments bound one source path.
 	maxSourcePathBytes    = 256
 	maxSourcePathSegments = 32
+
+	// Bounds on non-source verification metadata persisted on verified contracts.
+	maxConstructorArgsHexChars = 131072 // 64 KiB ABI-encoded args
+	maxLicenseBytes            = 128
+	maxEvmVersionBytes         = 64
+	maxLibraries               = 64
+	maxLibraryNameBytes        = 256
 )
 
-var hyperionIdentifierPattern = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
+var (
+	hyperionIdentifierPattern = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
+	evmVersionPattern         = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+)
 
 // CanonicalizeVerifyRequest resolves every request value that can change the
 // compiler input before the request is persisted or handed to the async
@@ -67,6 +79,64 @@ func CanonicalizeVerifyRequest(req VerifyRequest) (VerifyRequest, error) {
 	req.Imports = imports
 	if req.OptimizerEnabled && req.OptimizerRuns <= 0 {
 		req.OptimizerRuns = defaultOptimizerRuns
+	}
+
+	if req.ConstructorArguments != "" {
+		rawArgs := strings.TrimSpace(req.ConstructorArguments)
+		rawArgs = strings.TrimPrefix(strings.TrimPrefix(rawArgs, "0x"), "0X")
+		if len(rawArgs) > maxConstructorArgsHexChars {
+			return VerifyRequest{}, fmt.Errorf(
+				"constructorArguments exceeds maximum length of %d hex characters",
+				maxConstructorArgsHexChars,
+			)
+		}
+		if len(rawArgs)%2 != 0 {
+			return VerifyRequest{}, fmt.Errorf("constructorArguments must be even-length hexadecimal")
+		}
+		if _, err := hex.DecodeString(rawArgs); err != nil {
+			return VerifyRequest{}, fmt.Errorf("constructorArguments must be valid hexadecimal")
+		}
+		req.ConstructorArguments = strings.ToLower(rawArgs)
+	}
+
+	if req.License != "" {
+		license := strings.TrimSpace(req.License)
+		if len(license) > maxLicenseBytes {
+			return VerifyRequest{}, fmt.Errorf("license exceeds maximum length of %d bytes", maxLicenseBytes)
+		}
+		for i := 0; i < len(license); i++ {
+			if license[i] < 0x20 || license[i] > 0x7e {
+				return VerifyRequest{}, fmt.Errorf("license must contain printable ASCII characters")
+			}
+		}
+		req.License = license
+	}
+
+	if req.EvmVersion != "" {
+		evmVersion := strings.TrimSpace(req.EvmVersion)
+		if len(evmVersion) > maxEvmVersionBytes || !evmVersionPattern.MatchString(evmVersion) {
+			return VerifyRequest{}, fmt.Errorf("evmVersion must match %s and be at most %d bytes", evmVersionPattern.String(), maxEvmVersionBytes)
+		}
+		req.EvmVersion = evmVersion
+	}
+
+	if len(req.Libraries) > maxLibraries {
+		return VerifyRequest{}, fmt.Errorf("libraries exceeds maximum count of %d", maxLibraries)
+	}
+	if len(req.Libraries) > 0 {
+		cleanLibs := make(map[string]string, len(req.Libraries))
+		for libName, libAddr := range req.Libraries {
+			trimmedName := strings.TrimSpace(libName)
+			if trimmedName == "" || len(trimmedName) > maxLibraryNameBytes {
+				return VerifyRequest{}, fmt.Errorf("library name must be 1..%d bytes", maxLibraryNameBytes)
+			}
+			canonicalAddr, ok := qrladdress.Canonicalize(libAddr)
+			if !ok {
+				return VerifyRequest{}, fmt.Errorf("library %q has invalid QRL address", trimmedName)
+			}
+			cleanLibs[trimmedName] = canonicalAddr
+		}
+		req.Libraries = cleanLibs
 	}
 	return req, nil
 }

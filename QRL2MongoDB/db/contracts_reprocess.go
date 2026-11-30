@@ -16,25 +16,32 @@ import (
 	"go.uber.org/zap"
 )
 
-// ReprocessIncompleteContracts finds and updates contracts with missing information
+// ReprocessIncompleteContracts finds and updates contracts with missing information.
 func ReprocessIncompleteContracts() error {
+	return ReprocessIncompleteContractsWithStop(nil, StoreContract)
+}
+
+// ReprocessIncompleteContractsWithStop snapshots incomplete contract candidates
+// under a bounded read timeout, releases the MongoDB cursor before issuing RPC
+// probes, respects stopCh between contracts, and persists each update through
+// storeFn so callers only hold chainMutationMu during the short DB write.
+func ReprocessIncompleteContractsWithStop(stopCh <-chan struct{}, storeFn func(models.ContractInfo) error) error {
+	if storeFn == nil {
+		storeFn = StoreContract
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
 
 	// Find contracts with missing information, including bare "Q" creator
-	// addresses. Phase 3a adds an NFT branch: collections classified before
-	// the contractURI probe shipped have an empty metadataURI, the
-	// fetcher's work-queue filter (metadataURI != "" AND fetchedAt == "")
-	// would never include them, so the hourly reprocess pass picks them
-	// up here and re-probes contractURI(). $or fans out across the same
-	// query, no extra round-trip.
+	// addresses. Optional metadata probes (plain non-token contracts and
+	// ERC-721/1155 collections without contractURI()) are gated on
+	// reprocessCheckedAt so they are probed once rather than every hour forever.
 	filter := bson.M{
 		"$or": []bson.M{
 			{"contractCode": ""},
 			{"contractCodeSha256": bson.M{"$exists": false}},
 			{"contractCodeSha256": ""},
 			{"isToken": true, "totalSupply": ""},
-			{"isToken": false, "name": "", "symbol": ""},
+			{"isToken": false, "name": "", "symbol": "", "reprocessCheckedAt": bson.M{"$exists": false}},
 			{"creatorAddress": "Q"},
 			{"creatorAddress": ""},
 			{"creatorAddressProvenance": bson.M{"$exists": false}},
@@ -49,7 +56,8 @@ func ReprocessIncompleteContracts() error {
 				models.CreatorAddressProvenanceUnclassified,
 			}}},
 			{
-				"tokenStandard": bson.M{"$in": []string{"ERC-721", "ERC-1155"}},
+				"tokenStandard":      bson.M{"$in": []string{"ERC-721", "ERC-1155"}},
+				"reprocessCheckedAt": bson.M{"$exists": false},
 				"$or": []bson.M{
 					{"metadataURI": bson.M{"$exists": false}},
 					{"metadataURI": ""},
@@ -60,17 +68,30 @@ func ReprocessIncompleteContracts() error {
 
 	cursor, err := configs.GetContractsCollection().Find(ctx, filter)
 	if err != nil {
+		cancel()
 		configs.Logger.Error("Failed to query incomplete contracts", zap.Error(err))
 		return err
 	}
-	defer cursor.Close(ctx)
+	var candidates []models.ContractInfo
+	if err := cursor.All(ctx, &candidates); err != nil {
+		_ = cursor.Close(ctx)
+		cancel()
+		configs.Logger.Error("Cursor error while snapshotting incomplete contracts", zap.Error(err))
+		return err
+	}
+	_ = cursor.Close(ctx)
+	cancel()
 
 	var processedCount int
-	for cursor.Next(ctx) {
-		var contract models.ContractInfo
-		if err := cursor.Decode(&contract); err != nil {
-			configs.Logger.Error("Failed to decode contract", zap.Error(err))
-			continue
+	for _, contract := range candidates {
+		if stopCh != nil {
+			select {
+			case <-stopCh:
+				configs.Logger.Info("Stopping contract reprocessing early on shutdown signal",
+					zap.Int("processed_contracts", processedCount))
+				return nil
+			default:
+			}
 		}
 
 		// Store original creation information to ensure it's not lost
@@ -283,10 +304,12 @@ func ReprocessIncompleteContracts() error {
 			}
 		}
 
-		contract.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+		now := time.Now().UTC().Format(time.RFC3339)
+		contract.UpdatedAt = now
+		contract.ReprocessCheckedAt = now
 
 		// Update the contract
-		err = StoreContract(contract)
+		err = storeFn(contract)
 		if err != nil {
 			configs.Logger.Error("Failed to update contract",
 				zap.String("address", contract.Address),
@@ -299,11 +322,6 @@ func ReprocessIncompleteContracts() error {
 			configs.Logger.Info("Reprocessing progress",
 				zap.Int("processed_contracts", processedCount))
 		}
-	}
-
-	if err := cursor.Err(); err != nil {
-		configs.Logger.Error("Cursor error while reprocessing contracts", zap.Error(err))
-		return err
 	}
 
 	configs.Logger.Info("Completed reprocessing incomplete contracts",

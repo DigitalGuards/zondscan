@@ -30,13 +30,15 @@ const gasHistoryScanLimit = 12000
 // gasHistoryRow is the bson shape written to the collection. `_id` is the
 // block number (int64) so re-runs of the periodic task are idempotent.
 type gasHistoryRow struct {
-	ID             int64  `bson:"_id"`
-	BlockNumberInt int64  `bson:"blockNumberInt"`
-	Timestamp      int64  `bson:"timestamp"`
-	GasUsed        string `bson:"gasUsed"`
-	GasLimit       string `bson:"gasLimit"`
-	BaseFeePerGas  string `bson:"baseFeePerGas"`
-	TxCount        int    `bson:"txCount"`
+	ID               int64  `bson:"_id"`
+	BlockNumberInt   int64  `bson:"blockNumberInt"`
+	Timestamp        int64  `bson:"timestamp"`
+	GasUsed          string `bson:"gasUsed"`
+	GasLimit         string `bson:"gasLimit"`
+	BaseFeePerGas    string `bson:"baseFeePerGas"`
+	BaseFeeBurnedWei string `bson:"baseFeeBurnedWei,omitempty"`
+	PriorityTipsWei  string `bson:"priorityTipsWei,omitempty"`
+	TxCount          int    `bson:"txCount"`
 }
 
 // UpdateGasHistory walks forward from the highest blockNumberInt currently in
@@ -89,12 +91,17 @@ func UpdateGasHistory() error {
 			"result.gasused":           1,
 			"result.gaslimit":          1,
 			"result.basefeepergas":     1,
+			"result.baseFeeBurnedWei":  1,
+			"result.priorityTipsWei":   1,
 			"result.transactions.hash": 1,
 		}).
 		SetSort(bson.M{"blockNumberInt": -1}).
 		SetLimit(gasHistoryScanLimit)
 
-	cur, err := configs.BlocksCollections.Find(ctx, bson.M{"blockNumberInt": bson.M{"$gt": highwater}}, blockOpts)
+	cur, err := configs.BlocksCollections.Find(ctx, bson.M{
+		"blockNumberInt": bson.M{"$gt": highwater},
+		"ingestionState": BlockIngestionComplete,
+	}, blockOpts)
 	if err != nil {
 		configs.Logger.Error("gasHistory blocks find failed",
 			zap.Int64("highwater", highwater),
@@ -109,12 +116,14 @@ func UpdateGasHistory() error {
 	type blockProjection struct {
 		BlockNumberInt int64 `bson:"blockNumberInt"`
 		Result         struct {
-			Number        string `bson:"number"`
-			Timestamp     string `bson:"timestamp"`
-			GasUsed       string `bson:"gasused"`
-			GasLimit      string `bson:"gaslimit"`
-			BaseFeePerGas string `bson:"basefeepergas"`
-			Transactions  []struct {
+			Number           string `bson:"number"`
+			Timestamp        string `bson:"timestamp"`
+			GasUsed          string `bson:"gasused"`
+			GasLimit         string `bson:"gaslimit"`
+			BaseFeePerGas    string `bson:"basefeepergas"`
+			BaseFeeBurnedWei string `bson:"baseFeeBurnedWei"`
+			PriorityTipsWei  string `bson:"priorityTipsWei"`
+			Transactions     []struct {
 				Hash string `bson:"hash"`
 			} `bson:"transactions"`
 		} `bson:"result"`
@@ -138,14 +147,20 @@ func UpdateGasHistory() error {
 			skippedTs++
 			continue
 		}
+		burnedWei := b.Result.BaseFeeBurnedWei
+		if burnedWei == "" && b.Result.BaseFeePerGas != "" && b.Result.GasUsed != "" {
+			burnedWei, _ = ComputeEIP1559FeeBreakdown(b.Result.BaseFeePerGas, b.Result.BaseFeePerGas, b.Result.GasUsed)
+		}
 		row := gasHistoryRow{
-			ID:             b.BlockNumberInt,
-			BlockNumberInt: b.BlockNumberInt,
-			Timestamp:      ts,
-			GasUsed:        b.Result.GasUsed,
-			GasLimit:       b.Result.GasLimit,
-			BaseFeePerGas:  b.Result.BaseFeePerGas,
-			TxCount:        len(b.Result.Transactions),
+			ID:               b.BlockNumberInt,
+			BlockNumberInt:   b.BlockNumberInt,
+			Timestamp:        ts,
+			GasUsed:          b.Result.GasUsed,
+			GasLimit:         b.Result.GasLimit,
+			BaseFeePerGas:    b.Result.BaseFeePerGas,
+			BaseFeeBurnedWei: burnedWei,
+			PriorityTipsWei:  b.Result.PriorityTipsWei,
+			TxCount:          len(b.Result.Transactions),
 		}
 		ops = append(ops, mongo.NewReplaceOneModel().
 			SetFilter(bson.M{"_id": row.ID}).

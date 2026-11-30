@@ -8,12 +8,15 @@ import (
 
 // HexToInt converts a hex string to a *big.Int
 func HexToInt(hex string) *big.Int {
-	if len(hex) <= 2 {
+	hex = strings.TrimSpace(hex)
+	hex = strings.TrimPrefix(strings.TrimPrefix(hex, "0x"), "0X")
+	if hex == "" {
 		return big.NewInt(0)
 	}
-	hex = strings.TrimPrefix(hex, "0x")
 	n := new(big.Int)
-	n.SetString(hex, 16)
+	if _, ok := n.SetString(hex, 16); !ok {
+		return big.NewInt(0)
+	}
 	return n
 }
 
@@ -39,12 +42,13 @@ func AddHexNumbers(a, b string) string {
 	return "0x" + result.Text(16)
 }
 
-// SubtractHexNumbers subtracts two hex numbers and returns the result as a hex string
+// SubtractHexNumbers subtracts two hex numbers and returns the result as a hex
+// string, clamping underflow to "0x0" so callers never receive negative hex.
 func SubtractHexNumbers(a, b string) string {
 	aInt := HexToInt(a)
 	bInt := HexToInt(b)
 	result := new(big.Int).Sub(aInt, bInt)
-	if result.Sign() == 0 {
+	if result.Sign() <= 0 {
 		return "0x0"
 	}
 	return "0x" + result.Text(16)

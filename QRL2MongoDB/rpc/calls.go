@@ -7,9 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"math/big"
-	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -144,6 +142,10 @@ type DebugTraceResult struct {
 	// contract creations. The top-level frame is not included; it already
 	// exists as the outer transaction row.
 	InternalCalls []InternalCall
+	// TraceError and RevertReason surface top-level VM execution failure details
+	// decoded by go-qrl's callTracer (for example ABI Error(string) messages).
+	TraceError   string
+	RevertReason string
 	// Err is non-nil when the RPC call itself failed (network error, unmarshal error, etc.).
 	// A nil Err with empty TransactionType means the trace has no relevant call data.
 	Err error
@@ -166,6 +168,8 @@ type InternalCall struct {
 	// Value is the QRL amount moved by this frame (wei / QUANTA), matching
 	// the float schema of the existing collection.
 	Value float64
+	// ValueWei carries the exact base-10 wei integer string without float64 drift.
+	ValueWei string
 	// Gas and GasUsed are raw hex strings ("0x0" when absent).
 	Gas     string
 	GasUsed string
@@ -209,10 +213,16 @@ func flattenCalls(calls []models.Call, path []int) []InternalCall {
 		tracePath = append(tracePath, i)
 
 		value := parseHexBig(call.Value)
-		hasValue := value != nil && value.Sign() > 0
+		// DELEGATECALL inherits msg.value from its parent frame in QRVM without
+		// transferring QRL, and STATICCALL cannot transfer value. Only treat
+		// value-moving opcodes (CALL, etc.) as internal QRL transfers.
+		isValueTransferOp := call.Type != "DELEGATECALL" && call.Type != "STATICCALL"
+		hasValue := isValueTransferOp && value != nil && value.Sign() > 0
 		if hasValue || strings.HasPrefix(call.Type, "CREATE") {
 			valueFloat := 0.0
+			valueWei := "0"
 			if hasValue {
+				valueWei = value.String()
 				divisor := new(big.Float).SetFloat64(float64(utils.QUANTA))
 				quo := new(big.Float).Quo(new(big.Float).SetInt(value), divisor)
 				valueFloat, _ = quo.Float64()
@@ -241,6 +251,7 @@ func flattenCalls(calls []models.Call, path []int) []InternalCall {
 				Output:       hexOrDefault(call.Output, "0x"),
 				TraceAddress: tracePath,
 				Value:        valueFloat,
+				ValueWei:     valueWei,
 				Gas:          hexOrDefault(call.Gas, "0x0"),
 				GasUsed:      hexOrDefault(call.GasUsed, "0x0"),
 			})
@@ -317,6 +328,8 @@ func CallDebugTraceTransaction(hash string) DebugTraceResult {
 	}
 
 	var res DebugTraceResult
+	res.TraceError = tracerResponse.Result.Error
+	res.RevertReason = tracerResponse.Result.RevertReason
 
 	// Flatten the nested call frames before the legacy top-level gate below:
 	// a transaction whose top-level frame carries no interesting call data
@@ -377,9 +390,13 @@ func CallDebugTraceTransaction(hash string) DebugTraceResult {
 		tracerResponse.Result.Type == "CALL"
 
 	if !hasValidCallData {
-		// Keep the flattened sub-frames even when the legacy top-level
-		// fields stay empty; the caller persists them independently.
-		return DebugTraceResult{InternalCalls: res.InternalCalls}
+		// Keep the flattened sub-frames and top-level failure diagnostics even
+		// when the legacy top-level fields stay empty.
+		return DebugTraceResult{
+			InternalCalls: res.InternalCalls,
+			TraceError:    res.TraceError,
+			RevertReason:  res.RevertReason,
+		}
 	}
 
 	// Validate addresses and convert to Q format
@@ -478,15 +495,24 @@ func decodeAddressAndAmountInput(input string) (string, uint64, error) {
 }
 
 func GetBalance(address string) (string, error) {
+	return GetBalanceAtBlock(address, "latest")
+}
+
+// GetBalanceAtBlock fetches an account's native QRL balance at a specific block
+// tag, height, or canonical block hash (defaults to "latest" when empty).
+func GetBalanceAtBlock(address string, blockNrOrHash string) (string, error) {
 	// Validate input address format
 	if err := validation.ValidateAddress(address); err != nil {
 		return "", fmt.Errorf("invalid address format: %v", err)
+	}
+	if strings.TrimSpace(blockNrOrHash) == "" {
+		blockNrOrHash = "latest"
 	}
 
 	var result struct {
 		Result string `json:"result"`
 	}
-	if err := rpcCall("qrl_getBalance", []interface{}{address, "latest"}, &result); err != nil {
+	if err := rpcCall("qrl_getBalance", []interface{}{address, blockNrOrHash}, &result); err != nil {
 		zap.L().Info("Failed to execute request", zap.Error(err))
 		return "", err
 	}
@@ -497,126 +523,6 @@ func GetBalance(address string) (string, error) {
 	}
 
 	return result.Result, nil
-}
-
-// GetValidators fetches every page of validators from the beacon chain API
-// and returns the parsed pages. Persistence is the caller's concern
-// (synchroniser feeds the pages to services.StoreValidators); keeping this
-// function transport-only keeps rpc free of any db/services dependency.
-func GetValidators() ([]models.BeaconValidatorResponse, error) {
-	zap.L().Info("Starting GetValidators call to beacon chain API")
-
-	beaconchainURL := os.Getenv("BEACONCHAIN_API")
-	if beaconchainURL == "" {
-		return nil, fmt.Errorf("BEACONCHAIN_API environment variable not set")
-	}
-
-	// Base URL for the validators endpoint
-	baseURL := strings.TrimRight(beaconchainURL, "/") + "/qrl/v1alpha1/validators"
-	client := GetHTTPClient()
-
-	pageToken := ""
-	// Safety ceiling against a misbehaving API that keeps returning page
-	// tokens, not an expected operating point. Pagination normally ends when
-	// NextPageToken comes back empty; the old cap of 3 silently truncated the
-	// validator set once it outgrew three pages.
-	const maxPages = 100
-	var pages []models.BeaconValidatorResponse
-
-	for {
-		requestURL := baseURL
-		if pageToken != "" {
-			requestURL += "?page_token=" + pageToken
-		}
-
-		req, err := http.NewRequest("GET", requestURL, nil)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create request: %v", err)
-		}
-
-		resp, err := client.Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get response from beacon API: %v", err)
-		}
-
-		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
-			return nil, fmt.Errorf("unexpected status code from beacon API: %d", resp.StatusCode)
-		}
-
-		body, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("failed to read response body: %v", err)
-		}
-
-		var beaconResponse models.BeaconValidatorResponse
-		err = json.Unmarshal(body, &beaconResponse)
-		if err != nil {
-			return nil, fmt.Errorf("failed to unmarshal response: %v", err)
-		}
-
-		pages = append(pages, beaconResponse)
-
-		// Check if there's a next page
-		if beaconResponse.NextPageToken == "" {
-			break
-		}
-		if len(pages) >= maxPages {
-			zap.L().Warn("Validator pagination hit safety ceiling, result truncated",
-				zap.Int("max_pages", maxPages))
-			break
-		}
-		pageToken = beaconResponse.NextPageToken
-	}
-
-	zap.L().Info("Completed fetching validators",
-		zap.Int("pages_processed", len(pages)))
-
-	return pages, nil
-}
-
-// GetBeaconChainHead fetches the current chain head information from the beacon chain API
-func GetBeaconChainHead() (*models.BeaconChainHeadResponse, error) {
-	beaconchainURL := os.Getenv("BEACONCHAIN_API")
-	if beaconchainURL == "" {
-		return nil, fmt.Errorf("BEACONCHAIN_API environment variable not set")
-	}
-
-	url := strings.TrimRight(beaconchainURL, "/") + "/qrl/v1alpha1/beacon/chainhead"
-	client := GetHTTPClient()
-
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %v", err)
-	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get response from beacon API: %v", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code from beacon API: %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %v", err)
-	}
-
-	var chainHead models.BeaconChainHeadResponse
-	if err := json.Unmarshal(body, &chainHead); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal response: %v", err)
-	}
-
-	zap.L().Debug("Fetched beacon chain head",
-		zap.String("headEpoch", chainHead.HeadEpoch),
-		zap.String("headSlot", chainHead.HeadSlot),
-		zap.String("finalizedEpoch", chainHead.FinalizedEpoch))
-
-	return &chainHead, nil
 }
 
 func GetCode(address string, blockNrOrHash string) (string, error) {
@@ -753,4 +659,57 @@ func GetTxDetailsByHash(txHash string) (*models.TransactionResult, error) {
 	}
 
 	return &tx.Result, nil
+}
+
+// GetBlockReceipts fetches every transaction receipt in a block in a single
+// qrl_getBlockReceipts RPC call. Returns an error if the upstream node does not
+// support qrl_getBlockReceipts so callers can fall back to per-tx receipt reads.
+func GetBlockReceipts(blockNrOrHash string) ([]*models.TransactionReceipt, error) {
+	if strings.TrimSpace(blockNrOrHash) == "" {
+		return nil, fmt.Errorf("block identifier is required")
+	}
+	var resp struct {
+		Jsonrpc string `json:"jsonrpc"`
+		ID      int    `json:"id"`
+		Result  []struct {
+			BlockHash         string       `json:"blockHash"`
+			BlockNumber       string       `json:"blockNumber"`
+			ContractAddress   string       `json:"contractAddress"`
+			CumulativeGasUsed string       `json:"cumulativeGasUsed"`
+			From              string       `json:"from"`
+			GasUsed           string       `json:"gasUsed"`
+			EffectiveGasPrice string       `json:"effectiveGasPrice"`
+			Logs              []models.Log `json:"logs"`
+			LogsBloom         string       `json:"logsBloom"`
+			Status            string       `json:"status"`
+			To                string       `json:"to"`
+			TransactionHash   string       `json:"transactionHash"`
+			TransactionIndex  string       `json:"transactionIndex"`
+		} `json:"result"`
+	}
+	if err := rpcCall("qrl_getBlockReceipts", []interface{}{blockNrOrHash}, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Result == nil {
+		return nil, fmt.Errorf("qrl_getBlockReceipts returned null for %s", blockNrOrHash)
+	}
+	receipts := make([]*models.TransactionReceipt, len(resp.Result))
+	for i, r := range resp.Result {
+		rec := &models.TransactionReceipt{Jsonrpc: resp.Jsonrpc, ID: resp.ID}
+		rec.Result.BlockHash = r.BlockHash
+		rec.Result.BlockNumber = r.BlockNumber
+		rec.Result.ContractAddress = r.ContractAddress
+		rec.Result.CumulativeGasUsed = r.CumulativeGasUsed
+		rec.Result.From = r.From
+		rec.Result.GasUsed = r.GasUsed
+		rec.Result.EffectiveGasPrice = r.EffectiveGasPrice
+		rec.Result.Logs = r.Logs
+		rec.Result.LogsBloom = r.LogsBloom
+		rec.Result.Status = r.Status
+		rec.Result.To = r.To
+		rec.Result.TransactionHash = r.TransactionHash
+		rec.Result.TransactionIndex = r.TransactionIndex
+		receipts[i] = rec
+	}
+	return receipts, nil
 }

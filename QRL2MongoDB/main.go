@@ -202,14 +202,13 @@ func main() {
 
 		w.Header().Set("Content-Type", "application/json")
 		payload := map[string]interface{}{
-			"endpoints":   rpc.Endpoints().AllURLs(),
-			"currentUrl":  rpc.Endpoints().CurrentURL(),
-			"primaryUrl":  rpc.Endpoints().PrimaryURL(),
-			"probeHeight": height,
+			"endpointCount": len(rpc.Endpoints().AllURLs()),
+			"probeHeight":   height,
 		}
 		if probeErr != nil {
+			configs.Logger.Warn("Health check RPC probe failed", zap.Error(probeErr))
 			payload["status"] = "degraded"
-			payload["error"] = probeErr.Error()
+			payload["error"] = "rpc probe failed"
 			w.WriteHeader(http.StatusServiceUnavailable)
 		} else {
 			payload["status"] = "ok"
@@ -248,6 +247,7 @@ func main() {
 	synchroniser.StartSlotAssignmentSync(stopCh)
 	synchroniser.StartValidatorHistorySync(stopCh)
 	synchroniser.StartValidatorSync(stopCh)
+	synchroniser.StartBeaconConsensusSync(stopCh)
 
 	// Phase 3a: start the off-chain NFT collection metadata fetcher.
 	// Background goroutine that polls contractCode for unfetched

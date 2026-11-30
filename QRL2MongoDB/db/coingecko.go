@@ -81,8 +81,15 @@ func InsertPriceHistory(data *models.MarketDataResponse) error {
 }
 
 func PeriodicallyUpdateCoinGeckoData() {
-	data, err := fetch.FetchCoinGeckoData()
+	PeriodicallyUpdateCoinGeckoDataContext(context.Background())
+}
+
+func PeriodicallyUpdateCoinGeckoDataContext(ctx context.Context) {
+	data, err := fetch.FetchCoinGeckoDataContext(ctx)
 	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return
+		}
 		configs.Logger.Error("Error fetching data from CoinGecko",
 			zap.Error(err),
 			zap.String("source", "CoinGecko API"))

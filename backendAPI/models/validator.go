@@ -3,19 +3,27 @@ package models
 // ValidatorDocument is the per-validator MongoDB document written by the syncer.
 // _id is the validator index (decimal string).
 type ValidatorDocument struct {
-	ID                         string `bson:"_id" json:"_id"`
-	PublicKeyHex               string `bson:"publicKeyHex" json:"publicKeyHex"`
-	WithdrawalCredentialsHex   string `bson:"withdrawalCredentialsHex" json:"withdrawalCredentialsHex"`
-	EffectiveBalance           string `bson:"effectiveBalance" json:"effectiveBalance"`
-	Slashed                    bool   `bson:"slashed" json:"slashed"`
-	ActivationEligibilityEpoch string `bson:"activationEligibilityEpoch" json:"activationEligibilityEpoch"`
-	ActivationEpoch            string `bson:"activationEpoch" json:"activationEpoch"`
-	ExitEpoch                  string `bson:"exitEpoch" json:"exitEpoch"`
-	WithdrawableEpoch          string `bson:"withdrawableEpoch" json:"withdrawableEpoch"`
-	SlotNumber                 string `bson:"slotNumber" json:"slotNumber"`
-	IsLeader                   bool   `bson:"isLeader" json:"isLeader"`
-	Epoch                      string `bson:"epoch" json:"epoch"`
-	UpdatedAt                  string `bson:"updatedAt" json:"updatedAt"`
+	ID                         string  `bson:"_id" json:"_id"`
+	PublicKeyHex               string  `bson:"publicKeyHex" json:"publicKeyHex"`
+	WithdrawalCredentialsHex   string  `bson:"withdrawalCredentialsHex" json:"withdrawalCredentialsHex"`
+	Balance                    string  `bson:"balance,omitempty" json:"balance,omitempty"`
+	EffectiveBalance           string  `bson:"effectiveBalance" json:"effectiveBalance"`
+	Status                     string  `bson:"status,omitempty" json:"status,omitempty"`
+	RandaoCommitment           string  `bson:"randaoCommitment,omitempty" json:"randaoCommitment,omitempty"`
+	Slashed                    bool    `bson:"slashed" json:"slashed"`
+	ActivationEligibilityEpoch string  `bson:"activationEligibilityEpoch" json:"activationEligibilityEpoch"`
+	ActivationEpoch            string  `bson:"activationEpoch" json:"activationEpoch"`
+	ExitEpoch                  string  `bson:"exitEpoch" json:"exitEpoch"`
+	WithdrawableEpoch          string  `bson:"withdrawableEpoch" json:"withdrawableEpoch"`
+	SlotNumber                 string  `bson:"slotNumber" json:"slotNumber"`
+	IsLeader                   bool    `bson:"isLeader" json:"isLeader"`
+	Epoch                      string  `bson:"epoch" json:"epoch"`
+	UpdatedAt                  string  `bson:"updatedAt" json:"updatedAt"`
+	InactivityScore            *uint64 `bson:"inactivityScore,omitempty" json:"inactivityScore,omitempty"`
+	CorrectlyVotedSource       *bool   `bson:"correctlyVotedSource,omitempty" json:"correctlyVotedSource,omitempty"`
+	CorrectlyVotedTarget       *bool   `bson:"correctlyVotedTarget,omitempty" json:"correctlyVotedTarget,omitempty"`
+	CorrectlyVotedHead         *bool   `bson:"correctlyVotedHead,omitempty" json:"correctlyVotedHead,omitempty"`
+	PerformanceEpoch           string  `bson:"performanceEpoch,omitempty" json:"performanceEpoch,omitempty"`
 }
 
 // ValidatorResponse represents the API response format
@@ -28,13 +36,16 @@ type ValidatorResponse struct {
 
 // Validator represents a single validator in the API response
 type Validator struct {
-	Index                    string `json:"index"`                    // Validator index
-	Address                  string `json:"address"`                  // Public key in hex format
-	WithdrawalCredentialsHex string `json:"withdrawalCredentialsHex"` // Withdrawal credentials in hex format
-	Status                   string `json:"status"`                   // active, pending, exited, slashed
-	Age                      int64  `json:"age"`                      // Age in epochs
-	StakedAmount             string `json:"stakedAmount"`             // Amount staked
-	IsActive                 bool   `json:"isActive"`                 // Whether the validator is currently active
+	Index                    string  `json:"index"`                     // Validator index
+	Address                  string  `json:"address"`                   // Public key in hex format
+	WithdrawalCredentialsHex string  `json:"withdrawalCredentialsHex"`  // Withdrawal credentials in hex format
+	Status                   string  `json:"status"`                    // active, pending, exited, slashed
+	BeaconStatus             string  `json:"beaconStatus,omitempty"`    // Fine-grained beacon lifecycle status
+	Age                      int64   `json:"age"`                       // Age in epochs
+	StakedAmount             string  `json:"stakedAmount"`              // Effective balance staked
+	Balance                  string  `json:"balance,omitempty"`         // Actual beacon balance in Shor
+	InactivityScore          *uint64 `json:"inactivityScore,omitempty"` // Beacon inactivity penalty score
+	IsActive                 bool    `json:"isActive"`                  // Whether the validator is currently active
 }
 
 // EpochInfo represents the current epoch state
@@ -93,15 +104,24 @@ type ValidatorDetailResponse struct {
 	Index                      string               `json:"index"`
 	PublicKeyHex               string               `json:"publicKeyHex"`
 	WithdrawalCredentialsHex   string               `json:"withdrawalCredentialsHex"`
+	Balance                    string               `json:"balance,omitempty"`
 	EffectiveBalance           string               `json:"effectiveBalance"`
+	RandaoCommitment           string               `json:"randaoCommitment,omitempty"`
 	Slashed                    bool                 `json:"slashed"`
 	ActivationEligibilityEpoch string               `json:"activationEligibilityEpoch"`
 	ActivationEpoch            string               `json:"activationEpoch"`
 	ExitEpoch                  string               `json:"exitEpoch"`
 	WithdrawableEpoch          string               `json:"withdrawableEpoch"`
 	Status                     string               `json:"status"`
+	BeaconStatus               string               `json:"beaconStatus,omitempty"`
 	Age                        int64                `json:"age"`
 	CurrentEpoch               string               `json:"currentEpoch"`
+	InSyncCommittee            bool                 `json:"inSyncCommittee,omitempty"`
+	InactivityScore            *uint64              `json:"inactivityScore,omitempty"`
+	CorrectlyVotedSource       *bool                `json:"correctlyVotedSource,omitempty"`
+	CorrectlyVotedTarget       *bool                `json:"correctlyVotedTarget,omitempty"`
+	CorrectlyVotedHead         *bool                `json:"correctlyVotedHead,omitempty"`
+	PerformanceEpoch           string               `json:"performanceEpoch,omitempty"`
 }
 
 // ValidatorStatsResponse represents aggregated validator statistics

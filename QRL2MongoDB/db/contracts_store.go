@@ -206,6 +206,9 @@ func StoreContract(contract models.ContractInfo) error {
 		if merged.MetadataURI == "" && contract.MetadataURI != "" {
 			merged.MetadataURI = contract.MetadataURI
 		}
+		if contract.ReprocessCheckedAt != "" {
+			merged.ReprocessCheckedAt = contract.ReprocessCheckedAt
+		}
 	} else if !errors.Is(err, mongo.ErrNoDocuments) {
 		configs.Logger.Error("Failed to check for existing contract",
 			zap.String("address", contract.Address),
@@ -319,6 +322,9 @@ func syncerOwnedSet(c models.ContractInfo) bson.M {
 	// passes.
 	if c.MetadataURI != "" {
 		m["metadataURI"] = c.MetadataURI
+	}
+	if c.ReprocessCheckedAt != "" {
+		m["reprocessCheckedAt"] = c.ReprocessCheckedAt
 	}
 	return m
 }

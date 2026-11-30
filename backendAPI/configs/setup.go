@@ -110,6 +110,13 @@ func bindCollections(client *mongo.Client) {
 	SyncStateCollection = db.Collection(syncStateCollName)
 	TokenMetadataCollection = db.Collection(tokenMetadataCollName)
 	MarketTradesCollection = db.Collection(marketTradesCollName)
+	WithdrawalsCollection = db.Collection(withdrawalsCollName)
+	EventLogsCollection = db.Collection(eventLogsCollName)
+	TokenApprovalsCollection = db.Collection(tokenApprovalsCollName)
+	BeaconDepositsCollection = db.Collection(beaconDepositsCollName)
+	VoluntaryExitsCollection = db.Collection(voluntaryExitsCollName)
+	BeaconBlockTelemetryCollection = db.Collection(beaconBlockTelemetryCollName)
+	SyncCommitteesCollection = db.Collection(syncCommitteesCollName)
 }
 
 // marketTradesRetention bounds how long collected venue trades are kept.
@@ -370,6 +377,134 @@ func createIndexes(db *mongo.Database) {
 		},
 	}
 
+	// gasHistory collection indexes (backs /gas/history time-range queries).
+	gasHistoryIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "timestamp", Value: 1}},
+			Options: options.Index().SetName("gas_history_timestamp_asc"),
+		},
+	}
+
+	// contractVerifications partial unique index guarantees at most one active
+	// (pending or compiling) verification job per contract address even under
+	// concurrent submissions across replicas.
+	contractVerificationsIndexes := []mongo.IndexModel{
+		{
+			Keys: bson.D{{Key: "address", Value: 1}},
+			Options: options.Index().
+				SetName("contract_verifications_active_address_unique").
+				SetUnique(true).
+				SetPartialFilterExpression(bson.M{
+					"status": bson.M{"$in": []string{"pending", "compiling"}},
+				}),
+		},
+	}
+
+	withdrawalsIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "withdrawalIndex", Value: 1}},
+			Options: options.Index().SetName("withdrawals_index_unique").SetUnique(true),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumberInt", Value: -1}, {Key: "withdrawalIndex", Value: -1}},
+			Options: options.Index().SetName("withdrawals_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("withdrawals_address_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "validatorIndex", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("withdrawals_validator_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("withdrawals_block_hex_idx"),
+		},
+	}
+
+	eventLogsIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "blockNumberInt", Value: -1}, {Key: "logIndexInt", Value: -1}},
+			Options: options.Index().SetName("event_logs_address_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "topic0", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("event_logs_address_topic0_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "txHash", Value: 1}, {Key: "logIndexInt", Value: 1}},
+			Options: options.Index().SetName("event_logs_tx_hash_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("event_logs_block_hex_idx"),
+		},
+	}
+
+	tokenApprovalsIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "owner", Value: 1}, {Key: "blockNumberInt", Value: -1}, {Key: "logIndexInt", Value: -1}},
+			Options: options.Index().SetName("token_approvals_owner_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "tokenAddress", Value: 1}, {Key: "owner", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("token_approvals_token_owner_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("token_approvals_block_hex_idx"),
+		},
+	}
+
+	beaconDepositsIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}, {Key: "depositIndex", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_slot_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "pubkey", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_pubkey_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "withdrawalRecipient", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_recipient_idx"),
+		},
+	}
+
+	voluntaryExitsIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "exitEpoch", Value: -1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("voluntary_exits_epoch_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}},
+			Options: options.Index().SetName("voluntary_exits_slot_desc_idx"),
+		},
+	}
+
+	beaconTelemetryIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_slot_desc_idx").SetUnique(true),
+		},
+		{
+			Keys:    bson.D{{Key: "epoch", Value: -1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_epoch_slot_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "proposerIndex", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_proposer_slot_desc_idx"),
+		},
+	}
+
+	syncCommitteesIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "period", Value: -1}},
+			Options: options.Index().SetName("sync_committees_period_desc_idx"),
+		},
+	}
+
 	// Map of collection name -> indexes to create
 	collections := map[string][]mongo.IndexModel{
 		blocksCollName:                       blocksIndexes,
@@ -379,10 +514,19 @@ func createIndexes(db *mongo.Database) {
 		contractCodeCollName:                 contractCodeIndexes,
 		contractExplainChallengesCollName:    contractExplainChallengeIndexes,
 		contractExplainUsageCollName:         contractExplainUsageIndexes,
+		contractVerificationsCollName:        contractVerificationsIndexes,
+		gasHistoryCollName:                   gasHistoryIndexes,
 		transferCollName:                     transferIndexes,
 		validatorsCollName:                   validatorsIndexes,
 		tokenTransfersCollName:               tokenTransfersIndexes,
 		tokenBalancesCollName:                tokenBalancesIndexes,
+		withdrawalsCollName:                  withdrawalsIndexes,
+		eventLogsCollName:                    eventLogsIndexes,
+		tokenApprovalsCollName:               tokenApprovalsIndexes,
+		beaconDepositsCollName:               beaconDepositsIndexes,
+		voluntaryExitsCollName:               voluntaryExitsIndexes,
+		beaconBlockTelemetryCollName:         beaconTelemetryIndexes,
+		syncCommitteesCollName:               syncCommitteesIndexes,
 	}
 
 	for collName, indexes := range collections {
@@ -394,7 +538,8 @@ func createIndexes(db *mongo.Database) {
 		}
 
 		if !exists && (collName == contractExplainChallengesCollName ||
-			collName == contractExplainUsageCollName) {
+			collName == contractExplainUsageCollName ||
+			collName == contractVerificationsCollName) {
 			if _, err := db.Collection(collName).Indexes().CreateMany(ctx, indexes); err != nil {
 				log.Printf("Warning: Could not create indexes for %s: %v", collName, err)
 			} else {
@@ -584,11 +729,12 @@ func initializeCollections(db *mongo.Database) {
 		log.Printf("Warning: Failed to initialize WalletCount collection: %v", err)
 	}
 
-	// Initialize dailyTransactionsVolume collection with fallback data
+	// Initialize dailyTransactionsVolume collection keyed to the syncer's
+	// canonical type="daily_volume" document so seed and syncer share one row.
 	_, err = db.Collection(dailyTransactionsVolumeCollName).UpdateOne(
 		ctx,
-		bson.M{},
-		bson.M{"$setOnInsert": bson.M{"volume": int64(0)}},
+		bson.M{"type": "daily_volume"},
+		bson.M{"$setOnInsert": bson.M{"type": "daily_volume", "volume": int64(0)}},
 		options.Update().SetUpsert(true),
 	)
 	if err != nil {
@@ -609,13 +755,14 @@ func initializeCollections(db *mongo.Database) {
 		log.Printf("Warning: Failed to initialize totalCirculatingSupply collection: %v", err)
 	}
 
-	// Initialize CoinGecko collection with fallback data
+	// Initialize CoinGecko collection with zero fallback values until the syncer
+	// populates live market data.
 	_, err = db.Collection(coinGeckoCollName).UpdateOne(
 		ctx,
 		bson.M{},
 		bson.M{"$setOnInsert": bson.M{
-			"marketCapUSD": 1000000000000000000.0,
-			"priceUSD":     1000.0,
+			"marketCapUSD": 0.0,
+			"priceUSD":     0.0,
 			"lastUpdated":  time.Now(),
 		}},
 		options.Update().SetUpsert(true),

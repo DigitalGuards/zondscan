@@ -10,12 +10,15 @@ import (
 	"backendAPI/verification"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"runtime/debug"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -246,7 +249,12 @@ func RequestHandler() {
 		env = "development"
 	}
 
-	// Start the server
+	// Start the server with graceful shutdown on SIGINT/SIGTERM so deferred
+	// cleanup hooks (compiler worker drain, cache janitor stop) execute.
+	defer routes.StopCacheJanitor()
+
+	var server *http.Server
+	serveErrCh := make(chan error, 1)
 	if env == "production" {
 		certPath := os.Getenv("CERT_PATH")
 		keyPath := os.Getenv("KEY_PATH")
@@ -255,23 +263,44 @@ func RequestHandler() {
 			log.Fatal("TLS paths are not configured")
 		}
 		log.Printf("Starting production server on HTTPS port %s\n", httpsPort)
-		server := newHTTPServer(httpsPort, router)
-		if err := server.ListenAndServeTLS(certPath, keyPath); err != nil {
-			log.Fatalf("Failed to start HTTPS server: %v", err)
-		}
+		server = newHTTPServer(httpsPort, router)
+		go func() {
+			serveErrCh <- server.ListenAndServeTLS(certPath, keyPath)
+		}()
 	} else {
 		httpPort := os.Getenv("HTTP_PORT")
 		if httpPort == "" {
 			httpPort = ":8080"
 		}
 		log.Printf("Starting development server on HTTP port %s\n", httpPort)
-		server := newHTTPServer(httpPort, router)
-		if err := server.ListenAndServe(); err != nil {
-			log.Fatalf("Failed to start HTTP server: %v", err)
+		server = newHTTPServer(httpPort, router)
+		go func() {
+			serveErrCh <- server.ListenAndServe()
+		}()
+	}
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+
+	select {
+	case err := <-serveErrCh:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("HTTP server stopped unexpectedly: %v", err)
+		}
+	case sig := <-sigCh:
+		log.Printf("Received signal %s; shutting down HTTP server...", sig)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("HTTP server shutdown error: %v", err)
+		}
+		if err := <-serveErrCh; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("HTTP server exit error: %v", err)
 		}
 	}
 
-	log.Println("Server shutdown complete") // This should never execute unless router.Run returns
+	log.Println("Server shutdown complete")
 }
 
 func newHTTPServer(address string, handler http.Handler) *http.Server {

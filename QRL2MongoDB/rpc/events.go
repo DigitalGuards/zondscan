@@ -23,6 +23,12 @@ const (
 	// by it never returned TransferBatch logs and the explorer silently dropped
 	// every ERC-1155 batch mint / batch transfer.
 	TransferBatchEventSignature = "0x4a39dc06d4c0dbc64b70af90fd698a233a518aa5d07e595d983b8c0526c8f7fb" + logTopicHashPadding
+
+	// Standard token approval event signatures (QRVM64 right-padded 64-byte topics).
+	// keccak256("Approval(address,address,uint256)")
+	ApprovalEventSignature = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925" + logTopicHashPadding
+	// keccak256("ApprovalForAll(address,address,bool)")
+	ApprovalForAllEventSignature = "0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489ca2b5937696c31" + logTopicHashPadding
 )
 
 // ProcessTransferLogs processes ERC-20 Transfer events emitted by one exact

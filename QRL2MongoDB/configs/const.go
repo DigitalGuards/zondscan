@@ -34,6 +34,10 @@ const (
 	BALANCE_RECONCILIATIONS_COLLECTION         = "balance_reconciliations"
 	TOKEN_EVENT_DEAD_LETTERS_COLLECTION        = "tokenEventDeadLetters"
 	SLOT_ASSIGNMENTS_COLLECTION                = "slotAssignments"
+	BEACON_DEPOSITS_COLLECTION                 = "beaconDeposits"
+	VOLUNTARY_EXITS_COLLECTION                 = "voluntaryExits"
+	BEACON_BLOCK_TELEMETRY_COLLECTION          = "beaconBlockTelemetry"
+	SYNC_COMMITTEES_COLLECTION                 = "syncCommittees"
 )
 
 // API and configuration constants
@@ -63,6 +67,10 @@ var (
 	SyncerLeasesCollection                  *mongo.Collection
 	TokenEventDeadLettersCollection         *mongo.Collection
 	SlotAssignmentsCollection               *mongo.Collection
+	BeaconDepositsCollection                *mongo.Collection
+	VoluntaryExitsCollection                *mongo.Collection
+	BeaconBlockTelemetryCollection          *mongo.Collection
+	SyncCommitteesCollection                *mongo.Collection
 )
 
 // bindCollections populates the package-level collection handles above.
@@ -85,6 +93,10 @@ func bindCollections(client *mongo.Client) {
 	SyncerLeasesCollection = GetCollection(client, SYNCER_LEASES_COLLECTION)
 	TokenEventDeadLettersCollection = GetCollection(client, TOKEN_EVENT_DEAD_LETTERS_COLLECTION)
 	SlotAssignmentsCollection = GetCollection(client, SLOT_ASSIGNMENTS_COLLECTION)
+	BeaconDepositsCollection = GetCollection(client, BEACON_DEPOSITS_COLLECTION)
+	VoluntaryExitsCollection = GetCollection(client, VOLUNTARY_EXITS_COLLECTION)
+	BeaconBlockTelemetryCollection = GetCollection(client, BEACON_BLOCK_TELEMETRY_COLLECTION)
+	SyncCommitteesCollection = GetCollection(client, SYNC_COMMITTEES_COLLECTION)
 }
 
 // Global logger instance - initialized once and used throughout the application

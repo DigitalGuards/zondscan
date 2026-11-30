@@ -2,8 +2,8 @@ package configs
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"sync"
 	"time"
@@ -278,6 +278,14 @@ func mongoTopologySupportsTransactions(setName, msg string) bool {
 	return strings.TrimSpace(setName) != "" || msg == "isdbgrid"
 }
 
+func isNamespaceNotFoundErr(err error) bool {
+	var cmdErr mongo.CommandError
+	if errors.As(err, &cmdErr) && cmdErr.Code == 26 {
+		return true
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "not found")
+}
+
 func ensureCollection(db *mongo.Database, name string, validator bson.M) {
 	cmd := bson.D{
 		{Key: "collMod", Value: name},
@@ -288,8 +296,11 @@ func ensureCollection(db *mongo.Database, name string, validator bson.M) {
 	err := db.RunCommand(context.Background(), cmd).Err()
 	if err != nil {
 		// If collection doesn't exist, create it with the validator
-		if err.Error() == "not found" {
-			opts := options.CreateCollection().SetValidator(validator)
+		if isNamespaceNotFoundErr(err) {
+			opts := options.CreateCollection()
+			if validator != nil {
+				opts.SetValidator(validator)
+			}
 			err = db.CreateCollection(context.Background(), name, opts)
 			if err != nil {
 				Logger.Warn("Could not create collection with validator",
@@ -608,6 +619,148 @@ func initializeCollections(db *mongo.Database) {
 		Logger.Warn("Could not create validator_history.epochInt index", zap.Error(err))
 	}
 
+	// gasHistory retention sweep and /gas/history time-range reads query timestamp.
+	gasHistoryCollection := db.Collection("gasHistory")
+	_, err = gasHistoryCollection.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "timestamp", Value: 1}},
+		Options: options.Index().SetName("gas_history_timestamp_asc"),
+	})
+	if err != nil {
+		Logger.Warn("Could not create gasHistory.timestamp index", zap.Error(err))
+	}
+
+	// Execution-layer indexed collections: withdrawals, eventLogs, tokenApprovals.
+	withdrawalsCol := db.Collection("withdrawals")
+	_, err = withdrawalsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "withdrawalIndex", Value: 1}},
+			Options: options.Index().SetName("withdrawals_index_unique").SetUnique(true),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumberInt", Value: -1}, {Key: "withdrawalIndex", Value: -1}},
+			Options: options.Index().SetName("withdrawals_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("withdrawals_address_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "validatorIndex", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("withdrawals_validator_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("withdrawals_block_hex_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create withdrawals indexes", zap.Error(err))
+	}
+
+	eventLogsCol := db.Collection("eventLogs")
+	_, err = eventLogsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "blockNumberInt", Value: -1}, {Key: "logIndexInt", Value: -1}},
+			Options: options.Index().SetName("event_logs_address_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "topic0", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("event_logs_address_topic0_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "txHash", Value: 1}, {Key: "logIndexInt", Value: 1}},
+			Options: options.Index().SetName("event_logs_tx_hash_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("event_logs_block_hex_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create eventLogs indexes", zap.Error(err))
+	}
+
+	tokenApprovalsCol := db.Collection("tokenApprovals")
+	_, err = tokenApprovalsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "owner", Value: 1}, {Key: "blockNumberInt", Value: -1}, {Key: "logIndexInt", Value: -1}},
+			Options: options.Index().SetName("token_approvals_owner_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "tokenAddress", Value: 1}, {Key: "owner", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("token_approvals_token_owner_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("token_approvals_block_hex_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create tokenApprovals indexes", zap.Error(err))
+	}
+
+	beaconDepositsCol := db.Collection(BEACON_DEPOSITS_COLLECTION)
+	_, err = beaconDepositsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}, {Key: "depositIndex", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_slot_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "pubkey", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_pubkey_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "withdrawalRecipient", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_deposits_recipient_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create beaconDeposits indexes", zap.Error(err))
+	}
+
+	voluntaryExitsCol := db.Collection(VOLUNTARY_EXITS_COLLECTION)
+	_, err = voluntaryExitsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "exitEpoch", Value: -1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("voluntary_exits_epoch_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}},
+			Options: options.Index().SetName("voluntary_exits_slot_desc_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create voluntaryExits indexes", zap.Error(err))
+	}
+
+	telemetryCol := db.Collection(BEACON_BLOCK_TELEMETRY_COLLECTION)
+	_, err = telemetryCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_slot_desc_idx").SetUnique(true),
+		},
+		{
+			Keys:    bson.D{{Key: "epoch", Value: -1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_epoch_slot_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "proposerIndex", Value: 1}, {Key: "slot", Value: -1}},
+			Options: options.Index().SetName("beacon_telemetry_proposer_slot_desc_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create beaconBlockTelemetry indexes", zap.Error(err))
+	}
+
+	syncCommitteesCol := db.Collection(SYNC_COMMITTEES_COLLECTION)
+	_, err = syncCommitteesCol.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "period", Value: -1}},
+		Options: options.Index().SetName("sync_committees_period_desc_idx"),
+	})
+	if err != nil {
+		Logger.Warn("Could not create syncCommittees indexes", zap.Error(err))
+	}
+
 	Logger.Info("All collections initialized successfully")
 }
 
@@ -653,14 +806,20 @@ func GetTokenEventDeadLettersCollection() *mongo.Collection {
 	return GetCollection(DB, TOKEN_EVENT_DEAD_LETTERS_COLLECTION)
 }
 
-func GetListCollectionNames(client *mongo.Client) []string {
+func GetListCollectionNames(client *mongo.Client) ([]string, error) {
+	if client == nil {
+		return nil, errors.New("MongoDB client is not initialized")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	result, err := client.Database("qrldata-z").ListCollectionNames(ctx, bson.D{})
 	if err != nil {
-		log.Fatal(err)
+		if Logger != nil {
+			Logger.Error("Failed to list MongoDB collection names", zap.Error(err))
+		}
+		return nil, err
 	}
 
-	return result
+	return result, nil
 }

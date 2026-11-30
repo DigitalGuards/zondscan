@@ -109,8 +109,14 @@ func Match(compiledHex, onChainHex string, immRefs map[string][]ImmutableRange) 
 		return out, fmt.Errorf("decode on-chain hex: %w", err)
 	}
 
-	cb = stripCBORTrailer(cb)
-	ob = stripCBORTrailer(ob)
+	cbStripped, cbHasTrailer := stripCBORTrailer(cb)
+	obStripped, obHasTrailer := stripCBORTrailer(ob)
+	if cbHasTrailer {
+		cb = cbStripped
+		if obHasTrailer {
+			ob = obStripped
+		}
+	}
 
 	immutablesCount := 0
 	for _, ranges := range immRefs {
@@ -174,34 +180,136 @@ func Match(compiledHex, onChainHex string, immRefs map[string][]ImmutableRange) 
 	return out, errors.New("byte slices unequal but no diff found")
 }
 
-// stripCBORTrailer removes the Solidity/Hyperion-style metadata trailer
-// from the end of deployed bytecode. The convention: the LAST 2 bytes are
-// a big-endian uint16 length of the preceding CBOR map; we strip those
-// length bytes + the map.
+// stripCBORTrailer removes a valid Solidity/Hyperion CBOR metadata trailer
+// from the end of deployed bytecode. The last 2 bytes hold a big-endian uint16
+// byte length of the preceding definite-length CBOR map.
 //
-// Sanity gates (return input unchanged if any fails):
-//
-//   - len(b) < 2                    no length bytes
-//   - cborLen <= 0                  garbage / no trailer claimed
-//   - cborLen+2 >= len(b)           would strip the entire code body ,
-//     two such inputs would compare equal
-//     even when their code bodies differ
-//   - cborLen > 1024                real metadata is well under 100 B; a
-//     length larger than this is almost
-//     certainly the wrong interpretation of
-//     two random tail bytes
-//
-// Either condition leaves the bytes alone so the existing length+masked
-// equal compare still catches real differences.
-const maxCBORTrailerLen = 1024
+// Unlike raw length slicing, this parser validates the CBOR map structure and
+// restricts keys and value shapes to the fields emitted by Hyperion/Solidity
+// (ipfs, bzzr0, bzzr1, hypc, solc, experimental). Arbitrary trailing bytes
+// (for example hidden immutable-args payloads ending in two length-like bytes)
+// fail validation and are left intact so Match rejects them.
+const maxCBORTrailerLen = 256
 
-func stripCBORTrailer(b []byte) []byte {
-	if len(b) < 2 {
-		return b
+func stripCBORTrailer(b []byte) ([]byte, bool) {
+	if len(b) < 4 {
+		return b, false
 	}
 	cborLen := int(b[len(b)-2])<<8 | int(b[len(b)-1])
-	if cborLen <= 0 || cborLen+2 >= len(b) || cborLen > maxCBORTrailerLen {
-		return b
+	if cborLen < 2 || cborLen+2 >= len(b) || cborLen > maxCBORTrailerLen {
+		return b, false
 	}
-	return b[:len(b)-cborLen-2]
+	trailer := b[len(b)-2-cborLen : len(b)-2]
+	if !isValidCompilerMetadataCBOR(trailer) {
+		return b, false
+	}
+	return b[:len(b)-cborLen-2], true
+}
+
+// isValidCompilerMetadataCBOR strictly validates a definite-length RFC 8949
+// CBOR map containing only known Hyperion/Solidity compiler metadata keys and
+// expected value types, consuming data with zero trailing bytes.
+func isValidCompilerMetadataCBOR(data []byte) bool {
+	if len(data) == 0 {
+		return false
+	}
+	major, count, pos, ok := readCBORHead(data, 0)
+	if !ok || major != 5 || count == 0 || count > 8 {
+		return false
+	}
+	seenKeys := make(map[string]struct{}, count)
+	for i := uint64(0); i < count; i++ {
+		keyMajor, keyLen, nextPos, ok := readCBORHead(data, pos)
+		if !ok || keyMajor != 3 || keyLen == 0 || keyLen > 32 || uint64(len(data)-nextPos) < keyLen {
+			return false
+		}
+		key := string(data[nextPos : nextPos+int(keyLen)])
+		pos = nextPos + int(keyLen)
+		if _, dup := seenKeys[key]; dup {
+			return false
+		}
+		seenKeys[key] = struct{}{}
+
+		valMajor, valArg, valPos, ok := readCBORHead(data, pos)
+		if !ok {
+			return false
+		}
+		switch key {
+		case "ipfs":
+			// Standard SHA-256 multihash (0x12 0x20 + 32-byte digest).
+			if valMajor != 2 || valArg != 34 || uint64(len(data)-valPos) < valArg {
+				return false
+			}
+			val := data[valPos : valPos+int(valArg)]
+			if val[0] != 0x12 || val[1] != 0x20 {
+				return false
+			}
+			pos = valPos + int(valArg)
+		case "bzzr0", "bzzr1":
+			if valMajor != 2 || valArg != 32 || uint64(len(data)-valPos) < valArg {
+				return false
+			}
+			pos = valPos + int(valArg)
+		case "hypc", "solc":
+			switch valMajor {
+			case 2:
+				// Compact 3-byte release version [major, minor, patch].
+				if valArg != 3 || uint64(len(data)-valPos) < valArg {
+					return false
+				}
+				pos = valPos + int(valArg)
+			case 3:
+				// Prerelease / build version string.
+				if valArg == 0 || valArg > 64 || uint64(len(data)-valPos) < valArg {
+					return false
+				}
+				val := data[valPos : valPos+int(valArg)]
+				for _, ch := range val {
+					if ch < 0x20 || ch > 0x7e {
+						return false
+					}
+				}
+				pos = valPos + int(valArg)
+			default:
+				return false
+			}
+		case "experimental":
+			// Major type 7, simple value 20 (false) or 21 (true).
+			if valMajor != 7 || (valArg != 20 && valArg != 21) {
+				return false
+			}
+			pos = valPos
+		default:
+			return false
+		}
+	}
+	return pos == len(data)
+}
+
+func readCBORHead(data []byte, pos int) (major byte, arg uint64, nextPos int, ok bool) {
+	if pos >= len(data) {
+		return 0, 0, 0, false
+	}
+	initial := data[pos]
+	major = initial >> 5
+	addInfo := initial & 0x1f
+	pos++
+	switch {
+	case addInfo < 24:
+		return major, uint64(addInfo), pos, true
+	case addInfo == 24:
+		if pos+1 > len(data) {
+			return 0, 0, 0, false
+		}
+		return major, uint64(data[pos]), pos + 1, true
+	case addInfo == 25:
+		if pos+2 > len(data) {
+			return 0, 0, 0, false
+		}
+		v := uint64(data[pos])<<8 | uint64(data[pos+1])
+		return major, v, pos + 2, true
+	default:
+		// Indefinite lengths (31) and >16-bit lengths are never used by compiler metadata.
+		return 0, 0, 0, false
+	}
 }

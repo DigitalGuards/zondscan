@@ -3,6 +3,7 @@ package routes
 import (
 	"backendAPI/cache"
 	"backendAPI/db"
+	"backendAPI/middleware"
 	"context"
 	"net/http"
 	"strconv"
@@ -39,6 +40,7 @@ import (
 //	market:orderbook           3s  /market/orderbook         MEXC snapshot or short failure backoff
 //	market:fundflow:<v>:<w>   30s  /market/fundflow          stored-trade rollup per venue+window
 //	qns:<deployment>:<name>   15s  /qns/resolve/:name        deployment checks and forward records
+//	beacon:sync-committee     15s  /beacon/sync-committee    current and next sync committee snapshot
 //
 // Staleness contract:
 //   - Endpoints embedding `latestBlock` carry the cache window as their
@@ -55,9 +57,17 @@ import (
 // chasing a stale-cache bug.
 var routeCache = cache.New()
 
-// stopCacheJanitor terminates the routeCache janitor goroutine. Set by
-// UserRoute; kept package-level so a future shutdown hook can call it.
+// stopCacheJanitor terminates the routeCache janitor goroutine.
 var stopCacheJanitor func()
+
+// StopCacheJanitor stops the background routeCache cleanup goroutine if running.
+func StopCacheJanitor() {
+	if stopCacheJanitor != nil {
+		stopCacheJanitor()
+	}
+}
+
+const maxRoutePaginationPage = 10000
 
 // getPaginationParams extracts page and limit query parameters with defaults and bounds.
 func getPaginationParams(c *gin.Context, defaultPage, defaultLimit int) (int, int) {
@@ -65,6 +75,9 @@ func getPaginationParams(c *gin.Context, defaultPage, defaultLimit int) (int, in
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", strconv.Itoa(defaultLimit)))
 	if page < 1 {
 		page = defaultPage
+	}
+	if page > maxRoutePaginationPage {
+		page = maxRoutePaginationPage
 	}
 	if limit < 1 {
 		limit = defaultLimit
@@ -121,7 +134,8 @@ func UserRoute(router *gin.Engine) {
 	router.GET("/price-history", handlePriceHistory)
 	router.GET("/market/orderbook", handleMarketOrderBook)
 	router.GET("/market/fundflow", handleMarketFundFlow)
-	router.POST("/getBalance", handleGetBalance)
+	balanceLimiter := middleware.PerIPRateLimit(60, 60, time.Minute)
+	router.POST("/getBalance", balanceLimiter, handleGetBalance)
 	router.GET("/txs", handleTxs)
 	router.GET("/walletdistribution/:query", handleWalletDistribution)
 	router.GET("/address/aggregate/:query", handleAddressAggregate)
@@ -140,6 +154,11 @@ func UserRoute(router *gin.Engine) {
 	router.GET("/validator/:id", handleValidator)
 	router.GET("/slashings", handleSlashings)
 	router.GET("/validator-set-changes", handleValidatorSetChanges)
+	router.GET("/beacon/deposits", handleBeaconDeposits)
+	router.GET("/beacon/exits", handleBeaconExits)
+	router.GET("/beacon/sync-committee", handleBeaconSyncCommittee)
+	router.GET("/beacon/blocks/telemetry", handleBeaconBlocksTelemetry)
+	router.GET("/beacon/slot/:slot/telemetry", handleBeaconSlotTelemetry)
 	router.GET("/transactions", handleTransactions)
 	router.GET("/contracts/counts", handleContractsCounts)
 	router.GET("/contracts", handleContracts)
@@ -156,4 +175,9 @@ func UserRoute(router *gin.Engine) {
 	router.GET("/pending-tx-eta/:hash", handlePendingTxETA)
 	router.GET("/gas/summary", handleGasSummary)
 	router.GET("/gas/history", handleGasHistory)
+	router.GET("/withdrawals", handleWithdrawals)
+	router.GET("/address/:address/withdrawals", handleAddressWithdrawals)
+	router.GET("/validator/:id/withdrawals", handleValidatorWithdrawals)
+	router.GET("/contract/:address/logs", handleContractLogs)
+	router.GET("/address/:address/approvals", handleAddressApprovals)
 }

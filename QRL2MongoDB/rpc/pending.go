@@ -12,6 +12,12 @@ import (
 	"go.uber.org/zap"
 )
 
+const maxPendingResponseBytes = 32 << 20 // 32 MiB
+
+var pendingHTTPClient = &http.Client{
+	Timeout: 10 * time.Second,
+}
+
 // GetPendingTransactions retrieves all pending transactions from the node.
 // Uses MEMPOOL_NODE_URL if set, otherwise falls back to the configured primary
 // node URL. txpool_content is a primary-only RPC method (foundation public RPC
@@ -51,10 +57,7 @@ func GetPendingTransactions() string {
 	}
 	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{
-		Timeout: 10 * time.Second,
-	}
-	resp, err := client.Do(req)
+	resp, err := pendingHTTPClient.Do(req)
 	if err != nil {
 		zap.L().Error("Failed to get pending transactions response", zap.Error(err))
 		return ""
@@ -66,16 +69,29 @@ func GetPendingTransactions() string {
 		return ""
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPendingResponseBytes+1))
 	if err != nil {
 		zap.L().Error("Failed to read pending transactions response", zap.Error(err))
 		return ""
 	}
+	if len(body) > maxPendingResponseBytes {
+		zap.L().Error("Pending transactions response exceeds size limit",
+			zap.Int("max_bytes", maxPendingResponseBytes))
+		return ""
+	}
 
-	// Validate that we got a valid JSON response
-	var result map[string]interface{}
-	if err := json.Unmarshal(body, &result); err != nil {
+	// Validate JSON-RPC envelope and reject error responses.
+	var envelope struct {
+		Error *RPCError `json:"error"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
 		zap.L().Error("Invalid JSON response from node", zap.Error(err))
+		return ""
+	}
+	if envelope.Error != nil {
+		zap.L().Warn("txpool_content returned JSON-RPC error",
+			zap.Int("code", envelope.Error.Code),
+			zap.String("message", envelope.Error.Message))
 		return ""
 	}
 	return string(body)
