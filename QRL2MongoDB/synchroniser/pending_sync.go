@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"go.uber.org/zap"
 )
@@ -161,59 +160,48 @@ func UpdatePendingTransactionsInBlock(block *models.ZondDatabaseBlock) error {
 		return nil
 	}
 
-	// Create a map of transaction hashes in the block
-	blockTxs := make(map[string]bool)
+	blockTxHashes := make([]string, 0, len(block.Result.Transactions))
 	for _, tx := range block.Result.Transactions {
-		blockTxs[tx.Hash] = true
+		if tx.Hash != "" {
+			blockTxHashes = append(blockTxHashes, tx.Hash)
+		}
+	}
+	if len(blockTxHashes) == 0 {
+		return nil
 	}
 
-	// Get all pending transactions
 	collection := configs.GetCollection(configs.DB, "pending_transactions")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	cursor, err := collection.Find(ctx, bson.M{"status": "pending"})
+	// Tombstone every pending row whose hash landed in this block in a single
+	// indexed UpdateMany instead of loading the entire mempool collection.
+	res, err := collection.UpdateMany(
+		ctx,
+		bson.M{
+			"_id":    bson.M{"$in": blockTxHashes},
+			"status": "pending",
+		},
+		bson.M{
+			"$set": bson.M{
+				"status":   "mined",
+				"lastSeen": time.Now().UTC(),
+			},
+		},
+	)
 	if err != nil {
-		if err == mongo.ErrNoDocuments {
-			return nil
-		}
-		return err
+		configs.Logger.Error("Failed to tombstone mined transactions",
+			zap.String("block", block.Result.Number),
+			zap.Error(err))
+		return fmt.Errorf("tombstone mined transactions in block %s: %w", block.Result.Number, err)
 	}
-	defer cursor.Close(ctx)
-
-	var pendingTxs []models.PendingTransaction
-	if err := cursor.All(ctx, &pendingTxs); err != nil {
-		return err
-	}
-
-	// Tombstone: keep the row with status="mined" rather than deleting it.
-	// Deletion would let a subsequent mempool poll re-insert the same hash
-	// via UpsertPendingTransaction's $setOnInsert path, flipping the status
-	// back to "pending". Since status is excluded from $set in the upsert,
-	// an existing tombstone is preserved across re-polls.
-	// CleanupOldPendingTransactions sweeps these rows once they age out.
-	//
-	// Only status + lastSeen change here, match the shape that
-	// verifyPendingTransactions/UpdatePendingTransactionStatus writes, so
-	// both tombstone paths produce identical rows. blockNumber lives in
-	// the blocks/transactions collections.
-	var errs []error
-	for _, tx := range pendingTxs {
-		if blockTxs[tx.Hash] {
-			if err := db.UpdatePendingTransactionStatus(tx.Hash, "mined"); err != nil {
-				configs.Logger.Error("Failed to tombstone mined transaction",
-					zap.String("hash", tx.Hash),
-					zap.Error(err))
-				errs = append(errs, fmt.Errorf("tombstone mined transaction %s: %w", tx.Hash, err))
-				continue
-			}
-			configs.Logger.Info("Transaction mined",
-				zap.String("hash", tx.Hash),
-				zap.String("block", block.Result.Number))
-		}
+	if res.ModifiedCount > 0 {
+		configs.Logger.Info("Transactions mined",
+			zap.Int64("count", res.ModifiedCount),
+			zap.String("block", block.Result.Number))
 	}
 
-	return errors.Join(errs...)
+	return nil
 }
 
 // processTxPoolGroup upserts all transactions from a single txpool group (pending or

@@ -94,7 +94,10 @@ func UpdateGasHistory() error {
 		SetSort(bson.M{"blockNumberInt": -1}).
 		SetLimit(gasHistoryScanLimit)
 
-	cur, err := configs.BlocksCollections.Find(ctx, bson.M{"blockNumberInt": bson.M{"$gt": highwater}}, blockOpts)
+	cur, err := configs.BlocksCollections.Find(ctx, bson.M{
+		"blockNumberInt": bson.M{"$gt": highwater},
+		"ingestionState": BlockIngestionComplete,
+	}, blockOpts)
 	if err != nil {
 		configs.Logger.Error("gasHistory blocks find failed",
 			zap.Int64("highwater", highwater),

@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	traceRPCTimeout = 30 * time.Second
-	traceRPCRetries = 3
+	traceRPCTimeout       = 30 * time.Second
+	traceRPCRetries       = 3
+	maxTraceResponseBytes = 64 << 20 // 64 MiB
 )
 
 // traceEndpoint returns the dedicated trace endpoint when configured. Public
@@ -111,6 +112,7 @@ func traceRPCWebSocket(ctx context.Context, endpoint string, request []byte) ([]
 		return nil, err
 	}
 	defer conn.Close()
+	conn.SetReadLimit(maxTraceResponseBytes)
 
 	if deadline, ok := ctx.Deadline(); ok {
 		if err := conn.SetWriteDeadline(deadline); err != nil {

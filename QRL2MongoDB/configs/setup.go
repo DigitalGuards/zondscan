@@ -2,8 +2,8 @@ package configs
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"log"
 	"strings"
 	"sync"
 	"time"
@@ -278,6 +278,14 @@ func mongoTopologySupportsTransactions(setName, msg string) bool {
 	return strings.TrimSpace(setName) != "" || msg == "isdbgrid"
 }
 
+func isNamespaceNotFoundErr(err error) bool {
+	var cmdErr mongo.CommandError
+	if errors.As(err, &cmdErr) && cmdErr.Code == 26 {
+		return true
+	}
+	return strings.Contains(strings.ToLower(err.Error()), "not found")
+}
+
 func ensureCollection(db *mongo.Database, name string, validator bson.M) {
 	cmd := bson.D{
 		{Key: "collMod", Value: name},
@@ -288,8 +296,11 @@ func ensureCollection(db *mongo.Database, name string, validator bson.M) {
 	err := db.RunCommand(context.Background(), cmd).Err()
 	if err != nil {
 		// If collection doesn't exist, create it with the validator
-		if err.Error() == "not found" {
-			opts := options.CreateCollection().SetValidator(validator)
+		if isNamespaceNotFoundErr(err) {
+			opts := options.CreateCollection()
+			if validator != nil {
+				opts.SetValidator(validator)
+			}
 			err = db.CreateCollection(context.Background(), name, opts)
 			if err != nil {
 				Logger.Warn("Could not create collection with validator",
@@ -608,6 +619,16 @@ func initializeCollections(db *mongo.Database) {
 		Logger.Warn("Could not create validator_history.epochInt index", zap.Error(err))
 	}
 
+	// gasHistory retention sweep and /gas/history time-range reads query timestamp.
+	gasHistoryCollection := db.Collection("gasHistory")
+	_, err = gasHistoryCollection.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "timestamp", Value: 1}},
+		Options: options.Index().SetName("gas_history_timestamp_asc"),
+	})
+	if err != nil {
+		Logger.Warn("Could not create gasHistory.timestamp index", zap.Error(err))
+	}
+
 	Logger.Info("All collections initialized successfully")
 }
 
@@ -653,14 +674,20 @@ func GetTokenEventDeadLettersCollection() *mongo.Collection {
 	return GetCollection(DB, TOKEN_EVENT_DEAD_LETTERS_COLLECTION)
 }
 
-func GetListCollectionNames(client *mongo.Client) []string {
+func GetListCollectionNames(client *mongo.Client) ([]string, error) {
+	if client == nil {
+		return nil, errors.New("MongoDB client is not initialized")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	result, err := client.Database("qrldata-z").ListCollectionNames(ctx, bson.D{})
 	if err != nil {
-		log.Fatal(err)
+		if Logger != nil {
+			Logger.Error("Failed to list MongoDB collection names", zap.Error(err))
+		}
+		return nil, err
 	}
 
-	return result
+	return result, nil
 }

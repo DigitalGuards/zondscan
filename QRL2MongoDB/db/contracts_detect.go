@@ -175,6 +175,12 @@ func storeInternalContractCreations(
 				zap.Error(err))
 			errs = append(errs, fmt.Errorf("store internal contract %s: %w", call.To, err))
 		}
+		if err := RefreshAddressBalanceAtBlock(call.To, blockHash, true); err != nil {
+			configs.Logger.Warn("Failed to mark factory-created contract in addresses",
+				zap.String("address", call.To),
+				zap.Error(err))
+			errs = append(errs, err)
+		}
 	}
 	return errors.Join(errs...)
 }

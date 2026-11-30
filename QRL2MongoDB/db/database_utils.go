@@ -14,7 +14,11 @@ import (
 // bootstrap the database with initial collections.
 // Returns true if collections are found, false if the database is empty.
 func IsCollectionsExist() bool {
-	return len(configs.GetListCollectionNames(configs.DB)) > 0
+	names, err := configs.GetListCollectionNames(configs.DB)
+	if err != nil {
+		return false
+	}
+	return len(names) > 0
 }
 
 // CountWallets returns the total number of non-contract wallet addresses in the database.

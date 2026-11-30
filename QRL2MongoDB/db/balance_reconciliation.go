@@ -561,7 +561,7 @@ func validateBalanceReconciliation(item balanceReconciliation) error {
 func reconcileBalanceItem(item balanceReconciliation, blockNumber, blockHash string) error {
 	switch item.Kind {
 	case balanceKindNative:
-		return RefreshAddressBalance(item.Address, false)
+		return RefreshAddressBalanceAtBlock(item.Address, blockHash, false)
 	case balanceKindERC20:
 		return StoreTokenBalanceAtBlock(
 			item.ContractAddress,

@@ -51,8 +51,11 @@ type SyncConfig struct {
 	RPCDelayJitter int
 }
 
-// failedBlocks tracks blocks that failed during sync for later retry
-var failedBlocks sync.Map
+// failedBlocks tracks blocks that failed during sync for later retry.
+var (
+	failedBlocksMu sync.Mutex
+	failedBlocks   = make(map[string]*FailedBlock)
+)
 
 // getSyncConfig returns the sync configuration from environment or defaults
 func getSyncConfig() SyncConfig {
@@ -135,8 +138,9 @@ func Sync(stopCh <-chan struct{}) error {
 		time.Sleep(time.Duration(1<<uint(retries)) * time.Second)
 	}
 	if genErr != nil {
-		configs.Logger.Error("Failed to ingest genesis block after retries; canonical sync will remain at its confirmed prefix",
+		configs.Logger.Error("Failed to ingest genesis block after retries; aborting startup before advancing past genesis",
 			zap.Error(genErr))
+		return fmt.Errorf("ingest genesis block: %w", genErr)
 	}
 
 	// The durable sync state is the only startup cursor. A block row can exist
