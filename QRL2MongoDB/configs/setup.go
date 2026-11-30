@@ -629,6 +629,76 @@ func initializeCollections(db *mongo.Database) {
 		Logger.Warn("Could not create gasHistory.timestamp index", zap.Error(err))
 	}
 
+	// Execution-layer indexed collections: withdrawals, eventLogs, tokenApprovals.
+	withdrawalsCol := db.Collection("withdrawals")
+	_, err = withdrawalsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "withdrawalIndex", Value: 1}},
+			Options: options.Index().SetName("withdrawals_index_unique").SetUnique(true),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumberInt", Value: -1}, {Key: "withdrawalIndex", Value: -1}},
+			Options: options.Index().SetName("withdrawals_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("withdrawals_address_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "validatorIndex", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("withdrawals_validator_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("withdrawals_block_hex_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create withdrawals indexes", zap.Error(err))
+	}
+
+	eventLogsCol := db.Collection("eventLogs")
+	_, err = eventLogsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "blockNumberInt", Value: -1}, {Key: "logIndexInt", Value: -1}},
+			Options: options.Index().SetName("event_logs_address_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "topic0", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("event_logs_address_topic0_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "txHash", Value: 1}, {Key: "logIndexInt", Value: 1}},
+			Options: options.Index().SetName("event_logs_tx_hash_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("event_logs_block_hex_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create eventLogs indexes", zap.Error(err))
+	}
+
+	tokenApprovalsCol := db.Collection("tokenApprovals")
+	_, err = tokenApprovalsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "owner", Value: 1}, {Key: "blockNumberInt", Value: -1}, {Key: "logIndexInt", Value: -1}},
+			Options: options.Index().SetName("token_approvals_owner_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "tokenAddress", Value: 1}, {Key: "owner", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("token_approvals_token_owner_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("token_approvals_block_hex_idx"),
+		},
+	})
+	if err != nil {
+		Logger.Warn("Could not create tokenApprovals indexes", zap.Error(err))
+	}
+
 	Logger.Info("All collections initialized successfully")
 }
 

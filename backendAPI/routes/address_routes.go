@@ -138,6 +138,7 @@ func handleAddressAggregate(c *gin.Context) {
 				"Input":                     t.Input,
 				"Output":                    t.Output,
 				"Value":                     t.Value,
+				"ValueWei":                  t.ValueWei,
 				"Gas":                       t.Gas,
 				"GasUsed":                   t.GasUsed,
 				"AddressFunctionIdentifier": t.AddressFunctionIdentifier,

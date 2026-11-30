@@ -1144,7 +1144,11 @@ func refreshPendingBlockTransactions(
 	filter["ingestionState"] = bson.M{"$ne": BlockIngestionComplete}
 	ctx, cancel := context.WithTimeout(context.Background(), DBTimeout)
 	defer cancel()
-	updated, err := update(ctx, filter, bson.M{"$set": bson.M{"result.transactions": block.Result.Transactions}})
+	updated, err := update(ctx, filter, bson.M{"$set": bson.M{
+		"result.transactions":     block.Result.Transactions,
+		"result.baseFeeBurnedWei": block.Result.BaseFeeBurnedWei,
+		"result.priorityTipsWei":  block.Result.PriorityTipsWei,
+	}})
 	if err != nil {
 		return err
 	}
@@ -1685,6 +1689,18 @@ func Rollback(blockNumber string) error {
 			pendingContracts := configs.GetCollection(configs.DB, "pending_token_contracts")
 			if _, err := pendingContracts.DeleteMany(sessCtx, companionFilter); err != nil {
 				return nil, fmt.Errorf("rollback: failed to delete pending contract work: %w", err)
+			}
+			withdrawalsCol := configs.GetCollection(configs.DB, WithdrawalsCollectionName)
+			if _, err := withdrawalsCol.DeleteMany(sessCtx, companionFilter); err != nil {
+				return nil, fmt.Errorf("rollback: failed to delete withdrawals rows: %w", err)
+			}
+			eventLogsCol := configs.GetCollection(configs.DB, EventLogsCollectionName)
+			if _, err := eventLogsCol.DeleteMany(sessCtx, companionFilter); err != nil {
+				return nil, fmt.Errorf("rollback: failed to delete eventLogs rows: %w", err)
+			}
+			tokenApprovalsCol := configs.GetCollection(configs.DB, TokenApprovalsCollectionName)
+			if _, err := tokenApprovalsCol.DeleteMany(sessCtx, companionFilter); err != nil {
+				return nil, fmt.Errorf("rollback: failed to delete tokenApprovals rows: %w", err)
 			}
 		}
 

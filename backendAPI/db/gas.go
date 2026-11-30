@@ -383,12 +383,14 @@ func MempoolGasPriceHistogram(samples []MempoolSample, bins int) []GasPriceBucke
 // to one row per hour for the 7d view.
 
 type GasHistoryRow struct {
-	BlockNumberInt int64  `bson:"blockNumberInt" json:"blockNumber"`
-	Timestamp      int64  `bson:"timestamp"      json:"timestamp"`
-	GasUsed        string `bson:"gasUsed"        json:"gasUsed"`
-	GasLimit       string `bson:"gasLimit"       json:"gasLimit"`
-	BaseFeePerGas  string `bson:"baseFeePerGas"  json:"baseFeePerGas"`
-	TxCount        int    `bson:"txCount"        json:"txCount"`
+	BlockNumberInt   int64  `bson:"blockNumberInt"             json:"blockNumber"`
+	Timestamp        int64  `bson:"timestamp"                  json:"timestamp"`
+	GasUsed          string `bson:"gasUsed"                    json:"gasUsed"`
+	GasLimit         string `bson:"gasLimit"                   json:"gasLimit"`
+	BaseFeePerGas    string `bson:"baseFeePerGas"              json:"baseFeePerGas"`
+	BaseFeeBurnedWei string `bson:"baseFeeBurnedWei,omitempty" json:"baseFeeBurnedWei,omitempty"`
+	PriorityTipsWei  string `bson:"priorityTipsWei,omitempty"  json:"priorityTipsWei,omitempty"`
+	TxCount          int    `bson:"txCount"                    json:"txCount"`
 }
 
 // GetGasHistory returns gas-history rows newer than `since` (Unix seconds),

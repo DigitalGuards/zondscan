@@ -26,11 +26,12 @@ type TransactionByAddress struct {
 	// can't represent 3.3 and used to leak as "3.299999999999999822". Older
 	// documents predate these fields; only Amount retains a float fallback.
 	// PaidFees additionally requires receipt provenance.
-	AmountWei   string `bson:"amountWei" json:"-"`
-	PaidFeesWei string `bson:"paidFeesWei" json:"-"`
-	FeeSource   string `bson:"feeSource" json:"-"`
-	Status      string `bson:"receiptStatus" json:"Status,omitempty"`
-	BlockNumber string `bson:"blockNumber" json:"BlockNumber"`
+	AmountWei    string `bson:"amountWei" json:"-"`
+	PaidFeesWei  string `bson:"paidFeesWei" json:"-"`
+	FeeSource    string `bson:"feeSource" json:"-"`
+	Status       string `bson:"receiptStatus" json:"Status,omitempty"`
+	RevertReason string `bson:"revertReason,omitempty" json:"RevertReason,omitempty"`
+	BlockNumber  string `bson:"blockNumber" json:"BlockNumber"`
 }
 
 // weiPerQuanta is 10^18: one QRL expressed in wei. Kept as a big.Int so the

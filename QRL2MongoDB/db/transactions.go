@@ -50,7 +50,6 @@ func ProcessTransactions(block models.ZondDatabaseBlock) error {
 			}
 		}
 	}
-
 	// Refresh native QRL balances for block-level recipients that do not appear
 	// as outer transaction parties: the block proposer fee recipient (miner) and
 	// consensus-layer execution withdrawal recipients.
@@ -76,6 +75,21 @@ func ProcessTransactions(block models.ZondDatabaseBlock) error {
 				zap.String("block", block.Result.Number),
 				zap.Error(err))
 			errs = append(errs, err)
+		}
+	}
+
+	if err := StoreBlockWithdrawals(block); err != nil {
+		errs = append(errs, err)
+	}
+	if len(block.Result.Transactions) > 0 {
+		receipts, recErr := fetchBlockReceiptsForIndexing(block)
+		if recErr != nil {
+			errs = append(errs, recErr)
+		}
+		if len(receipts) > 0 {
+			if err := StoreBlockEventLogsAndApprovals(block, receipts); err != nil {
+				errs = append(errs, err)
+			}
 		}
 	}
 	return errors.Join(errs...)
@@ -864,16 +878,39 @@ func processTransactionData(tx *models.Transaction, blockTimestamp string, to st
 	feesResult := new(big.Float).Quo(feesFloat, divisor)
 	fees, _ := feesResult.Float64()
 
-	if _, err := TransactionByAddressCollection(blockTimestamp, txType, from, to, txHash, valueFloat64, fees, blockNumber, value.String(), feesBig.String(), tx.Status); err != nil {
+	revertReason := trace.RevertReason
+	if revertReason == "" && trace.TraceError != "" {
+		revertReason = trace.TraceError
+	}
+	if revertReason != "" && configs.BlocksCollections != nil {
+		updateCtx, updateCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		_, updateErr := configs.BlocksCollections.UpdateOne(
+			updateCtx,
+			bson.M{
+				"result.number":            blockNumber,
+				"result.transactions.hash": txHash,
+			},
+			bson.M{"$set": bson.M{"result.transactions.$.revertReason": revertReason}},
+		)
+		updateCancel()
+		if updateErr != nil {
+			errs = append(errs, fmt.Errorf("persist revertReason on block tx %s: %w", txHash, updateErr))
+		}
+	}
+	if _, err := TransactionByAddressCollectionWithRevert(blockTimestamp, txType, from, to, txHash, valueFloat64, fees, blockNumber, value.String(), feesBig.String(), tx.Status, revertReason); err != nil {
 		errs = append(errs, fmt.Errorf("store transactionByAddress row for %s: %w", txHash, err))
 	}
-	if _, err := TransferCollection(blockNumber, blockTimestamp, from, to, txHash, pk, signature, nonce, valueFloat64, data, contractAddress, statusTx, size, fees); err != nil {
+	if _, err := TransferCollectionWithRevert(blockNumber, blockTimestamp, from, to, txHash, pk, signature, nonce, valueFloat64, data, contractAddress, statusTx, size, fees, revertReason); err != nil {
 		errs = append(errs, fmt.Errorf("store transfer row for %s: %w", txHash, err))
 	}
 	return errors.Join(errs...)
 }
 
 func TransferCollection(blockNumber string, blockTimestamp string, from string, to string, hash string, pk string, signature string, nonce string, value float64, data string, contractAddress string, status string, size string, paidFees float64) (*mongo.InsertOneResult, error) {
+	return TransferCollectionWithRevert(blockNumber, blockTimestamp, from, to, hash, pk, signature, nonce, value, data, contractAddress, status, size, paidFees, "")
+}
+
+func TransferCollectionWithRevert(blockNumber string, blockTimestamp string, from string, to string, hash string, pk string, signature string, nonce string, value float64, data string, contractAddress string, status string, size string, paidFees float64, revertReason string) (*mongo.InsertOneResult, error) {
 	// Normalize addresses to canonical Q-prefix form
 	from = validation.ConvertToQAddress(from)
 	if to != "" {
@@ -910,6 +947,9 @@ func TransferCollection(blockNumber string, blockTimestamp string, from string, 
 			doc = append(doc, bson.E{Key: "data", Value: data})
 		}
 	}
+	if revertReason != "" {
+		doc = append(doc, bson.E{Key: "revertReason", Value: revertReason})
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -930,7 +970,7 @@ func TransferCollection(blockNumber string, blockTimestamp string, from string, 
 func StoreInternalCalls(calls []rpc.InternalCall, txHash string, blockTimestamp string, blockNumber string) error {
 	var errs []error
 	for _, call := range calls {
-		_, err := InternalTransactionByAddressCollection(
+		_, err := InternalTransactionByAddressCollectionWithWei(
 			call.Type,
 			strings.ToLower(call.Type),
 			txHash,
@@ -940,6 +980,7 @@ func StoreInternalCalls(calls []rpc.InternalCall, txHash string, blockTimestamp 
 			call.Output,
 			call.TraceAddress,
 			call.Value,
+			call.ValueWei,
 			call.Gas,
 			call.GasUsed,
 			"",
@@ -955,6 +996,10 @@ func StoreInternalCalls(calls []rpc.InternalCall, txHash string, blockTimestamp 
 }
 
 func InternalTransactionByAddressCollection(transactionType string, callType string, hash string, from string, to string, input string, output string, traceAddress []int, value float64, gas string, gasUsed string, addressFunctionIdentifier string, amountFunctionIdentifier string, blockTimestamp string, blockNumber string) (*mongo.InsertOneResult, error) {
+	return InternalTransactionByAddressCollectionWithWei(transactionType, callType, hash, from, to, input, output, traceAddress, value, "", gas, gasUsed, addressFunctionIdentifier, amountFunctionIdentifier, blockTimestamp, blockNumber)
+}
+
+func InternalTransactionByAddressCollectionWithWei(transactionType string, callType string, hash string, from string, to string, input string, output string, traceAddress []int, value float64, valueWei string, gas string, gasUsed string, addressFunctionIdentifier string, amountFunctionIdentifier string, blockTimestamp string, blockNumber string) (*mongo.InsertOneResult, error) {
 	// Normalize addresses to canonical Q-prefix form
 	if from != "" {
 		from = validation.ConvertToQAddress(from)
@@ -985,6 +1030,9 @@ func InternalTransactionByAddressCollection(transactionType string, callType str
 		{Key: "blockTimestamp", Value: blockTimestamp},
 		{Key: "blockNumber", Value: blockNumber},
 	}
+	if valueWei != "" {
+		doc = append(doc, bson.E{Key: "valueWei", Value: valueWei})
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -1003,6 +1051,10 @@ func InternalTransactionByAddressCollection(transactionType string, callType str
 // numeric queries); amountWei/paidFeesWei are the exact base-10 wei integer
 // strings the API uses to render QRL without float64 precision drift.
 func TransactionByAddressCollection(timeStamp string, txType string, from string, to string, hash string, amount float64, paidFees float64, blockNumber string, amountWei string, paidFeesWei string, receiptStatus string) (*mongo.InsertOneResult, error) {
+	return TransactionByAddressCollectionWithRevert(timeStamp, txType, from, to, hash, amount, paidFees, blockNumber, amountWei, paidFeesWei, receiptStatus, "")
+}
+
+func TransactionByAddressCollectionWithRevert(timeStamp string, txType string, from string, to string, hash string, amount float64, paidFees float64, blockNumber string, amountWei string, paidFeesWei string, receiptStatus string, revertReason string) (*mongo.InsertOneResult, error) {
 	// Normalize addresses to canonical Q-prefix form
 	from = validation.ConvertToQAddress(from)
 	if to != "" {
@@ -1022,6 +1074,9 @@ func TransactionByAddressCollection(timeStamp string, txType string, from string
 		{Key: "feeSource", Value: "receipt"},
 		{Key: "receiptStatus", Value: receiptStatus},
 		{Key: "blockNumber", Value: blockNumber},
+	}
+	if revertReason != "" {
+		doc = append(doc, bson.E{Key: "revertReason", Value: revertReason})
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

@@ -37,6 +37,9 @@ const (
 	syncStateCollName                    = "sync_state"
 	tokenMetadataCollName                = "tokenMetadata"
 	marketTradesCollName                 = "marketTrades"
+	withdrawalsCollName                  = "withdrawals"
+	eventLogsCollName                    = "eventLogs"
+	tokenApprovalsCollName               = "tokenApprovals"
 )
 
 // Collection handles. These are populated by ConnectDB once the client is
@@ -77,4 +80,7 @@ var (
 	SyncStateCollection                    *mongo.Collection
 	TokenMetadataCollection                *mongo.Collection
 	MarketTradesCollection                 *mongo.Collection
+	WithdrawalsCollection                  *mongo.Collection
+	EventLogsCollection                    *mongo.Collection
+	TokenApprovalsCollection               *mongo.Collection
 )
