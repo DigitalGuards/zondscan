@@ -28,12 +28,12 @@ func GetPendingTransactions(page, limit int) (*models.PaginatedPendingTransactio
 	}
 
 	totalPages := (int(total) + limit - 1) / limit
-	skip := (page - 1) * limit
+	skip := safeSkip1Based(page, limit)
 
 	// Get paginated transactions
 	opts := options.Find().
 		SetSort(bson.M{"createdAt": -1}).
-		SetSkip(int64(skip)).
+		SetSkip(skip).
 		SetLimit(int64(limit))
 
 	cursor, err := collection.Find(ctx, filter, opts)

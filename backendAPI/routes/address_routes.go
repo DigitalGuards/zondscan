@@ -16,6 +16,7 @@ import (
 
 // handleGetBalance serves POST /getBalance.
 func handleGetBalance(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 	address, ok := requireAddressValue(c, c.PostForm("address"))
 	if !ok {
 		return
@@ -218,9 +219,9 @@ func handleAddressTransactions(c *gin.Context) {
 	}
 
 	// Count total non-zero transactions for this address (for pagination info)
-	total, err := db.CountTransactions(address)
+	total, err := db.CountNonZeroTransactions(address)
 	if err != nil {
-		log.Printf("Error counting transactions: %v", err)
+		log.Printf("Error counting non-zero transactions: %v", err)
 		// Continue anyway, just won't have total count
 	}
 

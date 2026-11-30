@@ -189,10 +189,15 @@ func lookupBlock(c *gin.Context, blockStr string) (models.ZondUint64Version, boo
 	}
 
 	block, err := db.ReturnSingleBlock(blockNum)
-	if err != nil {
+	if errors.Is(err, db.ErrBlockNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{
-			"error": err.Error(),
+			"error": fmt.Sprintf("block %d not found", blockNum),
 		})
+		return block, false
+	}
+	if err != nil {
+		log.Printf("error fetching block %d: %v", blockNum, err)
+		respondInternal(c)
 		return block, false
 	}
 	return block, true

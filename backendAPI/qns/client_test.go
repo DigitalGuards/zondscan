@@ -213,8 +213,8 @@ func TestResolveNameUsesSDKCallsAndCanonicalizesAddress(t *testing.T) {
 		t.Errorf("resolution = %#v", resolution)
 	}
 	wantCalls := []map[string]interface{}{
-		{"to": config.registryAddress, "data": wantResolverData},
-		{"to": resolver, "data": wantAddrData},
+		{"to": config.registryAddress, "data": wantResolverData, "gas": qnsCallGasCap},
+		{"to": resolver, "data": wantAddrData, "gas": qnsCallGasCap},
 	}
 	if !reflect.DeepEqual(calls, wantCalls) {
 		t.Errorf("calls = %#v, want %#v", calls, wantCalls)

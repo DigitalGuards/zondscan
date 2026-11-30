@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
-	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
@@ -37,22 +36,19 @@ func ReturnSingleAddress(query string) (models.Address, error) {
 	}
 	if err != nil {
 		if err == mongo.ErrNoDocuments {
-			// Address not found, create new one
+			// Address has not been indexed yet. Serve the live RPC balance
+			// directly without inserting a synthetic document into `addresses`,
+			// keeping QRL2MongoDB as the sole writer and preventing unauthenticated
+			// GET requests from inflating wallet counts or database storage.
 			balance, errMsg := GetBalance(query) // Use original query for RPC call
 			if errMsg != "" {
 				return result, fmt.Errorf("error getting balance: %s", errMsg)
 			}
 
 			result = models.Address{
-				ObjectId: primitive.NewObjectID(),
-				ID:       addressHex, // Store normalized address
-				Balance:  balance,
-				Nonce:    0, // Default nonce for new address
-			}
-
-			_, err = configs.AddressesCollections.InsertOne(ctx, result)
-			if err != nil {
-				return result, fmt.Errorf("error creating new address: %v", err)
+				ID:      addressHex,
+				Balance: balance,
+				Nonce:   0,
 			}
 		} else {
 			return result, fmt.Errorf("error querying address: %v", err)
@@ -242,8 +238,9 @@ func GetBalance(address string) (float64, string) {
 
 	balance := new(big.Int)
 	balance, success := balance.SetString(hexResult[2:], 16)
-	if !success {
+	if !success || balance == nil {
 		log.Printf("error converting hex balance to big.Int for address %s", address)
+		return 0, "Error parsing node response"
 	}
 
 	balanceFloat := new(big.Float).SetInt(balance)
@@ -257,9 +254,10 @@ func ReturnWalletDistribution(query uint64) (int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
+	// addresses.balance is stored in QRL (float64, already divided by 1e18).
 	filter := bson.D{
 		{Key: "balance", Value: bson.D{
-			{Key: "$gt", Value: (query * 1000000000000)},
+			{Key: "$gt", Value: float64(query)},
 		}},
 		{Key: "balanceStale", Value: bson.D{{Key: "$ne", Value: true}}},
 	}

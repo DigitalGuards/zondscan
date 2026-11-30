@@ -5,6 +5,7 @@ import (
 	"backendAPI/models"
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -13,7 +14,7 @@ type fakeVenue struct {
 	id     string
 	trades []marketdata.Trade
 	err    error
-	calls  int
+	calls  atomic.Int64
 }
 
 func (f *fakeVenue) ID() string         { return f.id }
@@ -27,7 +28,7 @@ func (f *fakeVenue) FetchOrderBook(context.Context) (marketdata.OrderBookSnapsho
 	return marketdata.OrderBookSnapshot{}, nil
 }
 func (f *fakeVenue) FetchTrades(context.Context) ([]marketdata.Trade, error) {
-	f.calls++
+	f.calls.Add(1)
 	return f.trades, f.err
 }
 
@@ -169,7 +170,7 @@ func TestRunCollectsImmediatelyThenStops(t *testing.T) {
 	}()
 
 	deadline := time.After(2 * time.Second)
-	for venue.calls == 0 {
+	for venue.calls.Load() == 0 {
 		select {
 		case <-deadline:
 			t.Fatal("collector did not collect before its first tick")

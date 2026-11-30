@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -48,8 +51,18 @@ func ReturnValidators(pageToken string) (*models.ValidatorResponse, error) {
 		return nil, fmt.Errorf("failed to decode validators: %v", err)
 	}
 
+	// Sort numerically by validator index (string _id sorts "10" before "2").
+	sort.Slice(docs, func(i, j int) bool {
+		ai, errI := strconv.ParseUint(docs[i].ID, 10, 64)
+		aj, errJ := strconv.ParseUint(docs[j].ID, 10, 64)
+		if errI == nil && errJ == nil {
+			return ai < aj
+		}
+		return docs[i].ID < docs[j].ID
+	})
+
 	validators := make([]models.Validator, 0, len(docs))
-	totalStaked := int64(0)
+	totalStaked := new(big.Int)
 
 	for _, d := range docs {
 		status := getValidatorStatus(d.ActivationEpoch, d.ExitEpoch, d.Slashed, currentEpoch)
@@ -71,8 +84,8 @@ func ReturnValidators(pageToken string) (*models.ValidatorResponse, error) {
 			IsActive:                 isActive,
 		})
 
-		if balance, err := strconv.ParseInt(d.EffectiveBalance, 10, 64); err == nil {
-			totalStaked += balance
+		if balance, ok := new(big.Int).SetString(d.EffectiveBalance, 10); ok && balance.Sign() >= 0 {
+			totalStaked.Add(totalStaked, balance)
 		}
 	}
 
@@ -80,7 +93,7 @@ func ReturnValidators(pageToken string) (*models.ValidatorResponse, error) {
 		Validators:     validators,
 		ValidatorCount: len(validators),
 		Epoch:          fmt.Sprintf("%d", currentEpoch),
-		TotalStaked:    fmt.Sprintf("%d", totalStaked),
+		TotalStaked:    totalStaked.String(),
 	}, nil
 }
 
@@ -210,10 +223,12 @@ func GetValidatorByID(id string) (*models.ValidatorDetailResponse, error) {
 		return nil, fmt.Errorf("failed to get beacon epoch: %v", err)
 	}
 
-	// Try lookup by _id (index) first, then fall back to publicKeyHex.
+	// Try lookup by _id (index) first, then fall back to normalized publicKeyHex
+	// (syncer stores lowercase hex without the 0x prefix).
+	normalizedPubkey := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(id)), "0x")
 	filter := bson.M{"$or": []bson.M{
 		{"_id": id},
-		{"publicKeyHex": id},
+		{"publicKeyHex": normalizedPubkey},
 	}}
 
 	var doc models.ValidatorDocument
@@ -281,7 +296,7 @@ func GetEpochs(page, limit int) (*models.EpochsResponse, error) {
 	}
 
 	// Query with pagination, sorted newest first by numeric epoch
-	skip := int64((page - 1) * limit)
+	skip := safeSkip1Based(page, limit)
 	findOpts := options.Find().
 		SetSort(bson.D{{Key: "epochInt", Value: -1}}).
 		SetSkip(skip).

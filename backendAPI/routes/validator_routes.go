@@ -32,15 +32,14 @@ func handleEpochs(c *gin.Context) {
 
 // handleValidators serves GET /validators.
 func handleValidators(c *gin.Context) {
-	pageToken := c.Query("page_token")
 	// ReturnValidators fetches the full validator set (one doc per
 	// validator) and sums TotalStaked, an expensive unsegmented read.
 	// The set only shifts at epoch boundaries (~minutes), so a 30s TTL
 	// caches the full-collection fetch instead of running it per request.
-	// Keyed by page_token so future server-side pagination stays correct.
-	key := "validators:" + pageToken
-	v, err := routeCache.GetOrCompute(key, 30*time.Second, func() (interface{}, error) {
-		return db.ReturnValidators(pageToken)
+	// Fixed cache key prevents arbitrary query-string cache bypasses until
+	// server-side pagination is implemented.
+	v, err := routeCache.GetOrCompute("validators:all", 30*time.Second, func() (interface{}, error) {
+		return db.ReturnValidators("")
 	})
 	if err != nil {
 		log.Printf("error fetching validators: %v", err)

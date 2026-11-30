@@ -199,3 +199,21 @@ func TestJanitorEvictsAndStops(t *testing.T) {
 		t.Fatal("entry evicted after stop: janitor goroutine kept running")
 	}
 }
+
+func TestTTLCacheEnforcesMaxEntriesBound(t *testing.T) {
+	c := NewWithMaxEntries(4)
+	for i := 0; i < 20; i++ {
+		key := string(rune('a' + i))
+		if _, err := c.GetOrCompute(key, time.Minute, func() (interface{}, error) {
+			return i, nil
+		}); err != nil {
+			t.Fatalf("GetOrCompute(%q) failed: %v", key, err)
+		}
+	}
+	c.mu.RLock()
+	size := len(c.store)
+	c.mu.RUnlock()
+	if size > 4 {
+		t.Fatalf("cache grew to %d entries, want <= 4", size)
+	}
+}

@@ -3,6 +3,7 @@ package routes
 import (
 	"backendAPI/cache"
 	"backendAPI/db"
+	"backendAPI/middleware"
 	"context"
 	"net/http"
 	"strconv"
@@ -55,9 +56,17 @@ import (
 // chasing a stale-cache bug.
 var routeCache = cache.New()
 
-// stopCacheJanitor terminates the routeCache janitor goroutine. Set by
-// UserRoute; kept package-level so a future shutdown hook can call it.
+// stopCacheJanitor terminates the routeCache janitor goroutine.
 var stopCacheJanitor func()
+
+// StopCacheJanitor stops the background routeCache cleanup goroutine if running.
+func StopCacheJanitor() {
+	if stopCacheJanitor != nil {
+		stopCacheJanitor()
+	}
+}
+
+const maxRoutePaginationPage = 10000
 
 // getPaginationParams extracts page and limit query parameters with defaults and bounds.
 func getPaginationParams(c *gin.Context, defaultPage, defaultLimit int) (int, int) {
@@ -65,6 +74,9 @@ func getPaginationParams(c *gin.Context, defaultPage, defaultLimit int) (int, in
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", strconv.Itoa(defaultLimit)))
 	if page < 1 {
 		page = defaultPage
+	}
+	if page > maxRoutePaginationPage {
+		page = maxRoutePaginationPage
 	}
 	if limit < 1 {
 		limit = defaultLimit
@@ -121,7 +133,8 @@ func UserRoute(router *gin.Engine) {
 	router.GET("/price-history", handlePriceHistory)
 	router.GET("/market/orderbook", handleMarketOrderBook)
 	router.GET("/market/fundflow", handleMarketFundFlow)
-	router.POST("/getBalance", handleGetBalance)
+	balanceLimiter := middleware.PerIPRateLimit(60, 60, time.Minute)
+	router.POST("/getBalance", balanceLimiter, handleGetBalance)
 	router.GET("/txs", handleTxs)
 	router.GET("/walletdistribution/:query", handleWalletDistribution)
 	router.GET("/address/aggregate/:query", handleAddressAggregate)
