@@ -4,7 +4,8 @@ import { notFound, redirect } from 'next/navigation';
 import TransactionView from './transaction-view';
 import QnsNodeView from './qns-node-view';
 import { resolveUnknownHash } from './hash-fallback';
-import type { TransactionDetails } from '@/app/types';
+import type { AccessListEntry, TransactionDetails } from '@/app/types';
+import { isArray, isRecord } from '@/app/lib/guards';
 import { sharedMetadata } from '@/app/lib/seo/metaData';
 import { isTxHash } from '@/app/lib/helpers';
 import config from '../../../config';
@@ -72,6 +73,24 @@ function isEmptyTransaction(txData: MaybeTxRecord): boolean {
          (!txData.BlockNumber || txData.BlockNumber === '0x0');
 }
 
+function nonEmptyString(record: Record<string, unknown>, key: string): string | undefined {
+  const val = record[key];
+  return typeof val === 'string' && val.length > 0 ? val : undefined;
+}
+
+function parseAccessList(value: unknown): AccessListEntry[] | undefined {
+  if (!isArray(value)) return undefined;
+  const entries: AccessListEntry[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.address !== 'string') continue;
+    const keys = isArray(item.storageKeys)
+      ? item.storageKeys.filter((k): k is string => typeof k === 'string')
+      : [];
+    entries.push({ address: item.address, storageKeys: keys });
+  }
+  return entries.length > 0 ? entries : undefined;
+}
+
 class TransactionNotFoundError extends Error {}
 
 async function getTransaction(txHash: string): Promise<TransactionDetails> {
@@ -107,6 +126,8 @@ async function getTransaction(txHash: string): Promise<TransactionDetails> {
 
   const txData = data.response;
 
+  const txRecord: Record<string, unknown> = isRecord(txData) ? txData : {};
+
   // Helper function to handle hex values
   const ensureHexString = (value: string | null | undefined): string => {
     if (!value) return '0x0';
@@ -121,7 +142,15 @@ async function getTransaction(txHash: string): Promise<TransactionDetails> {
     value: ensureHexString(txData.Value),
     timestamp: txData.BlockTimestamp ? parseInt(txData.BlockTimestamp, 16) : 0,
     gasUsed: txData.GasUsed || undefined,
-    gasPrice: txData.EffectiveGasPrice || undefined,
+    gasLimit: nonEmptyString(txRecord, 'GasLimit'),
+    gasPrice: nonEmptyString(txRecord, 'EffectiveGasPrice') ?? nonEmptyString(txRecord, 'GasPrice'),
+    maxFeePerGas: nonEmptyString(txRecord, 'MaxFeePerGas'),
+    maxPriorityFeePerGas: nonEmptyString(txRecord, 'MaxPriorityFeePerGas'),
+    accessList: parseAccessList(txRecord.AccessList),
+    baseFeeBurnedWei: nonEmptyString(txRecord, 'BaseFeeBurnedWei'),
+    priorityTipWei: nonEmptyString(txRecord, 'PriorityTipWei'),
+    revertReason: nonEmptyString(txRecord, 'RevertReason'),
+    descriptor: nonEmptyString(txRecord, 'Descriptor'),
     nonce: txData.Nonce ? parseInt(txData.Nonce, 16) : 0,
     latestBlock: data.latestBlock,
     PaidFees: typeof txData.PaidFees === 'string' ? txData.PaidFees : undefined,

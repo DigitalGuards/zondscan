@@ -30,6 +30,11 @@ import config from '../config.js';
 import SearchBar from './components/SearchBar';
 import TransactionAmount from './components/TransactionAmount';
 import { useDisplayCurrency } from './components/useDisplayCurrency';
+import Badge from './components/Badge';
+import {
+  parseSyncCommitteesResponse,
+  type SyncCommitteesResponse,
+} from './lib/explorerTelemetry';
 
 const Charts = dynamic(() => import('./components/Charts'), {
   loading: () => (
@@ -218,46 +223,73 @@ interface Stat {
   value: string | number | null;
   status: HomeStatus;
   icon: React.ReactNode;
+  href?: string;
+  sub?: string | null;
   live?: boolean;
+  tone?: 'accent' | 'quantum';
 }
 
-function StatBar({ data }: { data: HomeData }) {
+function StatBar({
+  data,
+  syncCommittee,
+}: {
+  data: HomeData;
+  syncCommittee: SyncCommitteesResponse | null;
+}) {
   const fiat = useDisplayCurrency();
-  const stats: Stat[] = [
-    {
-      label: 'Epoch',
-      value: data.epochInfo?.headEpoch ?? null,
-      status: data.status.epochInfo,
-      icon: icons.epoch,
-    },
-    {
-      label: 'Avg Gas Price',
-      value: data.avgGasPriceHex ? `${formatGasPrice(data.avgGasPriceHex)} Shor` : null,
-      status: data.status.avgGasPriceHex,
-      icon: icons.gas,
-    },
+  const syncPct =
+    syncCommittee && syncCommittee.recentParticipationSample > 0
+      ? `${syncCommittee.recentParticipationPct.toFixed(1)}% sync`
+      : null;
+
+  const primaryStats: Stat[] = [
     {
       label: 'Block Height',
       value: data.blockHeight === null ? null : formatNumberWithCommas(data.blockHeight.toString()),
       status: data.status.blockHeight,
       icon: icons.block,
+      href: '/blocks/1',
+      sub: data.epochInfo?.headSlot ? `Slot ${formatNumberWithCommas(data.epochInfo.headSlot)}` : null,
       live: true,
+      tone: 'quantum',
     },
     {
-      label: 'Validators',
+      label: 'Consensus Epoch',
+      value: data.epochInfo?.headEpoch ? formatNumberWithCommas(data.epochInfo.headEpoch) : null,
+      status: data.status.epochInfo,
+      icon: icons.epoch,
+      href: '/validators',
+      sub: syncPct
+        ? `${syncPct} quorum`
+        : data.epochInfo?.finalizedEpoch
+          ? `Finalized ${formatNumberWithCommas(data.epochInfo.finalizedEpoch)}`
+          : null,
+      tone: 'quantum',
+    },
+    {
+      label: 'Active Validators',
       value:
         data.validatorCount === null
           ? null
           : formatNumberWithCommas(data.validatorCount.toString()),
       status: data.status.overview,
       icon: icons.validators,
+      href: '/validators',
+      sub: data.totalStaked ? formatStaked(data.totalStaked) : null,
+      tone: 'accent',
     },
     {
-      label: `Staked ${NATIVE_UNIT}`,
-      value: data.totalStaked === null ? null : formatStaked(data.totalStaked),
-      status: data.status.totalStaked,
-      icon: icons.staked,
+      label: 'Avg Gas Price',
+      value: data.avgGasPriceHex ? `${formatGasPrice(data.avgGasPriceHex)} Shor` : null,
+      status: data.status.avgGasPriceHex,
+      icon: icons.gas,
+      href: '/gas',
+      sub: 'EIP-1559 gas tracker',
+      tone: 'accent',
     },
+  ];
+
+  const secondaryStats: Stat[] = [
     {
       label: 'Transactions',
       value:
@@ -266,6 +298,14 @@ function StatBar({ data }: { data: HomeData }) {
           : formatNumberWithCommas(data.totalTransactions.toString()),
       status: data.status.totalTransactions,
       icon: icons.transactions,
+      href: '/transactions/1',
+    },
+    {
+      label: `Staked ${NATIVE_UNIT}`,
+      value: data.totalStaked === null ? null : formatStaked(data.totalStaked),
+      status: data.status.totalStaked,
+      icon: icons.staked,
+      href: '/validators',
     },
     {
       label: `Market Cap (${fiat.currency})`,
@@ -276,8 +316,6 @@ function StatBar({ data }: { data: HomeData }) {
       status: data.status.overview,
       icon: icons.marketCap,
     },
-    // Unit lives on the label line per the Quanta layout convention; the
-    // value stays a bare number so the 8-cell strip keeps its width budget.
     {
       label: `Circulating ${NATIVE_UNIT}`,
       value: data.circulating === null ? null : formatNumberWithCommas(data.circulating),
@@ -287,39 +325,96 @@ function StatBar({ data }: { data: HomeData }) {
   ];
 
   return (
-    // gap-px over a hairline backdrop draws uniform dividers at every
-    // breakpoint (the old per-index border logic left uneven seams at the
-    // sm 4-column layout).
-    <div className="rounded-2xl border border-border overflow-hidden bg-border/60 shadow-card">
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-px">
-        {stats.map((stat) => (
-          <div
-            key={stat.label}
-            className="bg-background-secondary px-4 py-4 sm:py-5 flex flex-col items-center justify-center text-center"
-          >
-            {stat.status === 'loading' ? (
-              <div className="skeleton h-7 w-20" aria-label={`Loading ${stat.label}`} />
-            ) : (
-              <span
-                title={
-                  stat.status === 'error' && stat.value !== null
-                    ? 'Last available value; refresh failed'
-                    : undefined
-                }
-                className="font-display text-lg sm:text-xl font-semibold text-text-primary tabular-nums inline-flex items-center gap-2"
-              >
+    <div className="space-y-3">
+      {/* Primary Observatory KPI Deck */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {primaryStats.map((stat) => {
+          const content = (
+            <div className="kpi-tile h-full flex flex-col justify-between gap-2 group">
+              <div className="flex items-center justify-between gap-2">
+                <span className="kpi-label flex items-center gap-1.5">
+                  <span
+                    className={
+                      stat.tone === 'quantum' ? 'text-quantum' : 'text-accent'
+                    }
+                    aria-hidden="true"
+                  >
+                    {stat.icon}
+                  </span>
+                  {stat.label}
+                </span>
                 {stat.live && stat.value !== null && stat.status === 'ready' && (
                   <span className="live-dot" aria-hidden="true" />
                 )}
-                {stat.value ?? <span className="text-sm text-text-muted">Unavailable</span>}
-              </span>
-            )}
-            <span className="flex items-center gap-1.5 text-[11px] text-text-muted mt-1.5 uppercase tracking-wider">
-              <span aria-hidden="true">{stat.icon}</span>
-              {stat.label}
-            </span>
-          </div>
-        ))}
+              </div>
+              <div>
+                {stat.status === 'loading' ? (
+                  <div className="skeleton h-7 w-28" aria-label={`Loading ${stat.label}`} />
+                ) : (
+                  <div
+                    title={
+                      stat.status === 'error' && stat.value !== null
+                        ? 'Last available value; refresh failed'
+                        : undefined
+                    }
+                    className="kpi-value group-hover:text-accent transition-colors truncate"
+                  >
+                    {stat.value ?? <span className="text-sm text-text-muted">Unavailable</span>}
+                  </div>
+                )}
+                {stat.sub && (
+                  <p className="text-[11px] font-mono text-text-muted mt-1 truncate">
+                    {stat.sub}
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+          return stat.href ? (
+            <Link key={stat.label} href={stat.href} className="block focus-visible:rounded-xl">
+              {content}
+            </Link>
+          ) : (
+            <div key={stat.label}>{content}</div>
+          );
+        })}
+      </div>
+
+      {/* Secondary Metrics Strip */}
+      <div className="rounded-2xl border border-border overflow-hidden bg-border/60 shadow-card">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-px">
+          {secondaryStats.map((stat) => {
+            const inner = (
+              <div className="bg-background-secondary px-4 py-3.5 flex flex-col items-start justify-center hover:bg-surface-2/40 transition-colors h-full">
+                <span className="flex items-center gap-1.5 text-[11px] text-text-muted uppercase tracking-wider">
+                  <span aria-hidden="true">{stat.icon}</span>
+                  {stat.label}
+                </span>
+                {stat.status === 'loading' ? (
+                  <div className="skeleton h-6 w-24 mt-1.5" aria-label={`Loading ${stat.label}`} />
+                ) : (
+                  <span
+                    title={
+                      stat.status === 'error' && stat.value !== null
+                        ? 'Last available value; refresh failed'
+                        : undefined
+                    }
+                    className="font-display text-base sm:text-lg font-semibold text-text-primary tabular-nums mt-1 truncate max-w-full"
+                  >
+                    {stat.value ?? <span className="text-sm text-text-muted">Unavailable</span>}
+                  </span>
+                )}
+              </div>
+            );
+            return stat.href ? (
+              <Link key={stat.label} href={stat.href} className="block">
+                {inner}
+              </Link>
+            ) : (
+              <div key={stat.label}>{inner}</div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -607,6 +702,19 @@ export default function HomeClient(): JSX.Element {
     staleTime: 0,
   });
 
+  const syncCommitteeQuery = useQuery<SyncCommitteesResponse | null>({
+    queryKey: ['home-sync-committee'],
+    queryFn: async () => {
+      const res = await axios.get<unknown>(`${config.handlerUrl}/beacon/sync-committee`, {
+        timeout: 10000,
+      });
+      return parseSyncCommitteesResponse(res.data);
+    },
+    refetchInterval: 60000,
+    refetchIntervalInBackground: false,
+    retry: 1,
+  });
+
   return (
     <main className="page-content pt-6 lg:pt-10" aria-labelledby="home-heading">
       <div className="max-w-6xl mx-auto">
@@ -614,8 +722,12 @@ export default function HomeClient(): JSX.Element {
             swaps row contents inside stable sections, so it never
             re-triggers the animation. */}
         <div className="stagger-children">
-          <div className="text-center mb-8 lg:mb-10">
-            <p className="eyebrow mb-3">{SITE_NAME}{BRAND.eyebrowSuffix}</p>
+          <div className="text-center mb-7 lg:mb-9">
+            <div className="inline-flex items-center gap-2 mb-3">
+              <Badge variant="quantum" dot>
+                {SITE_NAME}{BRAND.eyebrowSuffix}
+              </Badge>
+            </div>
             <h1
               id="home-heading"
               className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-text-primary"
@@ -625,7 +737,7 @@ export default function HomeClient(): JSX.Element {
           </div>
 
           {/* Search Bar */}
-          <div className="mb-8 max-w-3xl mx-auto">
+          <div className="mb-7 max-w-3xl mx-auto">
             <SearchBar />
           </div>
 
@@ -663,7 +775,7 @@ export default function HomeClient(): JSX.Element {
 
           {/* Stats Cluster */}
           <section aria-label="Network stats" className="mb-6">
-            <StatBar data={data} />
+            <StatBar data={data} syncCommittee={syncCommitteeQuery.data ?? null} />
           </section>
 
           {/* Side-by-Side Tables */}

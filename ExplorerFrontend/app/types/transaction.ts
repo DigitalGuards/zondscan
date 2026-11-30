@@ -107,6 +107,11 @@ export interface TokenTransferInfo {
   logIndex?: string;
 }
 
+export interface AccessListEntry {
+  address: string;
+  storageKeys: string[];
+}
+
 /**
  * Detailed transaction information for transaction detail pages
  */
@@ -119,7 +124,15 @@ export interface TransactionDetails {
   timestamp: number;
   status?: string;
   gasUsed?: string;
+  gasLimit?: string;
   gasPrice?: string;
+  maxFeePerGas?: string;
+  maxPriorityFeePerGas?: string;
+  accessList?: AccessListEntry[];
+  baseFeeBurnedWei?: string;
+  priorityTipWei?: string;
+  revertReason?: string;
+  descriptor?: string;
   nonce?: number;
   latestBlock?: number;
   PaidFees?: string;
@@ -160,6 +173,7 @@ export interface InternalTx {
   input: string;
   output: string;
   value: number;
+  valueWei?: string;
   gas: string;
   gasUsed: string;
   traceAddress: number[];

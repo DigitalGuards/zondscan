@@ -16,6 +16,8 @@ import QRCodeButton from '../../components/QRCodeButton';
 import ContractTabs from '../../components/ContractTabs';
 import TabPillBar from '../../components/TabPillBar';
 import VerifiedBadge from '../../components/VerifiedBadge';
+import { trustedContractMetadataABI } from '../../components/ContractMetadataProvenanceNotice';
+import ContractLogsPanel from './panels/contract-logs-panel';
 import type { ContractData } from '../../types/address';
 import {
   compactQrlAddress,
@@ -30,7 +32,7 @@ import ResolvedQnsIdentity from './resolved-qns-identity';
 
 // Tab set for the pill bar below. ?tab values outside this list (hand-edited
 // URLs) fall back to the overview pane.
-const TOKEN_TABS = ['overview', 'holders', 'transfers', 'tokens'] as const;
+const TOKEN_TABS = ['overview', 'holders', 'transfers', 'tokens', 'events'] as const;
 type TokenTab = (typeof TOKEN_TABS)[number];
 function parseTokenTab(raw: string): TokenTab {
   return isOneOf(raw, TOKEN_TABS) ? raw : 'overview';
@@ -391,6 +393,7 @@ export default function TokenContractView({
   if (isNFT) {
     tabs.push({ id: 'tokens', label: 'Tokens' });
   }
+  tabs.push({ id: 'events', label: 'Events' });
 
   // Three-step breadcrumb: Home > Contracts > <standard tab> > <this contract>.
   // The middle step deep-links back to the /contracts page with the
@@ -1203,6 +1206,14 @@ export default function TokenContractView({
               </>
             )}
           </div>
+        )}
+
+        {/* Indexed Event Logs Tab */}
+        {activeTab === 'events' && (
+          <ContractLogsPanel
+            address={address}
+            abi={trustedContractMetadataABI(contractData)}
+          />
         )}
       </div>
     </div>

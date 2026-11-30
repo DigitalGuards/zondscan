@@ -95,10 +95,10 @@ export default function ValidatorStatsCards({ stats, loading }: ValidatorStatsCa
       {statCards.map((card) => (
         <div
           key={card.label}
-          className="card p-4"
+          className="kpi-tile"
         >
-          <p className="text-xs uppercase tracking-wider text-text-secondary mb-1">{card.label}</p>
-          <p className={`text-xl font-semibold ${card.color} truncate`}>{card.value}</p>
+          <p className="kpi-label mb-1.5">{card.label}</p>
+          <p className={`font-display text-xl font-semibold tabular-nums ${card.color} truncate`}>{card.value}</p>
         </div>
       ))}
     </div>

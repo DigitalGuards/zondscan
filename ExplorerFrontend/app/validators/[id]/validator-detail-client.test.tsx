@@ -62,3 +62,32 @@ it.each([
 ])('rejects invalid core validator fields: %p', (data) => {
   expect(() => parseValidatorDetail(data)).toThrow('Invalid validator response');
 });
+
+it('renders live balance delta, sync committee badge, attestation votes, and RANDAO commitment', () => {
+  const parsed = parseValidatorDetail({
+    ...validator,
+    balance: '40000012649060',
+    beaconStatus: 'active_ongoing',
+    inSyncCommittee: true,
+    inactivityScore: 0,
+    correctlyVotedSource: true,
+    correctlyVotedTarget: true,
+    correctlyVotedHead: false,
+    performanceEpoch: '11423',
+    randaoCommitment: '0xdeadbeef',
+    slashingEvents: [],
+    validatorSetChanges: [],
+  });
+  const html = renderToStaticMarkup(<ValidatorDetailContent {...parsed} />);
+  expect(html).toContain('Active (Ongoing)');
+  expect(html).toContain('In Sync Committee');
+  expect(html).toContain('40,000.012649');
+  expect(html).toContain('+0.012649 Quanta accrued');
+  expect(html).toContain('Attestation Performance');
+  expect(html).toContain('Source Vote');
+  expect(html).toContain('Target Vote');
+  expect(html).toContain('Head Vote');
+  expect(html).toContain('Missed');
+  expect(html).toContain('RANDAO Commitment');
+  expect(html).toContain('0xdeadbeef');
+});

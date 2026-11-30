@@ -11,14 +11,19 @@ import ValidatorStatsCards from './components/ValidatorStatsCards';
 import ValidatorStatusChart from './components/ValidatorStatusChart';
 import ValidatorHistoryChart from './components/ValidatorHistoryChart';
 import ValidatorTable from './components/ValidatorTable';
+import SyncCommitteeCard from './components/SyncCommitteeCard';
+import BeaconActivityPanel from './components/BeaconActivityPanel';
 
 interface Validator {
   index: string;
   publicKeyHex: string;
   withdrawalCredentialsHex?: string;
   status: string;
+  beaconStatus?: string;
   age: number;
   stakedAmount: string;
+  balance?: string;
+  inactivityScore?: number;
   isActive: boolean;
 }
 
@@ -27,8 +32,11 @@ interface ValidatorWire {
   address?: string | null;
   withdrawalCredentialsHex?: string;
   status: string;
+  beaconStatus?: string;
   age: number;
   stakedAmount: string;
+  balance?: string;
+  inactivityScore?: number;
   isActive: boolean;
 }
 
@@ -40,8 +48,11 @@ function isValidatorWire(value: unknown): value is ValidatorWire {
     (value.withdrawalCredentialsHex === undefined ||
       typeof value.withdrawalCredentialsHex === 'string') &&
     typeof value.status === 'string' &&
+    (value.beaconStatus === undefined || typeof value.beaconStatus === 'string') &&
     typeof value.age === 'number' &&
     typeof value.stakedAmount === 'string' &&
+    (value.balance === undefined || typeof value.balance === 'string') &&
+    (value.inactivityScore === undefined || typeof value.inactivityScore === 'number') &&
     typeof value.isActive === 'boolean'
   );
 }
@@ -64,17 +75,13 @@ interface HistoryRecord {
   totalStaked: string;
 }
 
-// Custom hook for responsive viewport dimensions (SSR-safe).
-// The app layout uses `lg:ml-64` (a 256px sidebar offset on lg+ screens),
-// so on desktop the content area is window.innerWidth - 256, NOT
-// window.innerWidth. Charts sized from raw innerWidth bled into the
-// right margin and clipped against the viewport.
+// Custom hook for responsive chart dimensions matching page-content (max-w-screen-2xl).
 function useViewport() {
   const [viewport, setViewport] = useState({
-    width: 800, // Default for SSR
+    width: 1000,
     isMobile: false,
-    chartWidth: 400,
-    fullChartWidth: 800,
+    chartWidth: 460,
+    fullChartWidth: 960,
   });
 
   useEffect(() => {
@@ -82,19 +89,14 @@ function useViewport() {
       const winW = window.innerWidth;
       const isMobile = winW < 640;
       const isLg = winW >= 1024;
-      // Subtract sidebar on lg+, where layout.tsx applies `lg:ml-64`.
-      const contentW = isLg ? winW - 256 : winW;
-      // Page padding (lg:p-8 = 32*2). Card padding (p-3 sm:p-4 = ~32). Scrollbar safety.
-      const pagePad = 64;
+      const contentW = Math.min(winW, 1536);
+      const pagePad = isLg ? 64 : 32;
       const cardPad = 32;
       const scrollbar = 16;
       const inner = contentW - pagePad - cardPad - scrollbar;
-      // The full-width validator-count chart gets the whole inner width.
-      const fullChartWidth = Math.max(Math.min(inner, 1200), 300);
-      // The two charts side-by-side on lg (grid-cols-2 gap-6) each get half
-      // (inner - 24 gap) / 2; on mobile they stack so each gets full inner.
+      const fullChartWidth = Math.max(Math.min(inner, 1360), 300);
       const sideBySide = isLg ? (inner - 24) / 2 : inner;
-      const chartWidth = Math.max(Math.min(sideBySide, 600), 280);
+      const chartWidth = Math.max(Math.min(sideBySide, 640), 280);
 
       setViewport({ width: contentW, isMobile, chartWidth, fullChartWidth });
     };
@@ -202,8 +204,11 @@ export default function ValidatorsWrapper(): JSX.Element {
     <div className="page-content py-4 sm:py-6 lg:py-8 overflow-x-hidden">
       {/* Page Header */}
       <div className="mb-6">
-        <h1 className="section-title mb-2">Validators</h1>
-        <p className="text-text-secondary">View all validators on the QRL 2.0 network</p>
+        <p className="eyebrow mb-1.5">Consensus Observatory</p>
+        <h1 className="section-title mb-1.5">Validators &amp; Beacon Chain</h1>
+        <p className="text-sm text-text-secondary">
+          Live validator registry, sync committee participation, staking deposits, and consensus withdrawals
+        </p>
       </div>
 
       {/* Epoch Info Panel */}
@@ -211,6 +216,12 @@ export default function ValidatorsWrapper(): JSX.Element {
 
       {/* Stats Cards */}
       <ValidatorStatsCards stats={stats} loading={loading} />
+
+      {/* Sync Committee Overview */}
+      <SyncCommitteeCard />
+
+      {/* Beacon Chain Activity Feeds */}
+      <BeaconActivityPanel />
 
       {/* Charts Section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mb-6">
