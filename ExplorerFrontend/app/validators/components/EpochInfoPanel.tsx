@@ -61,48 +61,48 @@ export default function EpochInfoPanel({ epochInfo, loading }: EpochInfoPanelPro
   }
 
   return (
-    <div className="card p-3 sm:p-4 mb-6 overflow-hidden">
+    <div className="card p-4 sm:p-5 mb-6 overflow-hidden">
       {/* Epoch Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4 mb-3 sm:mb-4">
-        <div className="min-w-0">
-          <span className="text-text-secondary text-xs sm:text-sm">Current Epoch</span>
-          <p className="text-base sm:font-display text-xl font-semibold text-text-primary truncate">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 mb-4">
+        <div className="well p-3 min-w-0">
+          <span className="kpi-label block mb-1">Current Epoch</span>
+          <p className="font-display text-lg sm:text-xl font-semibold text-text-primary tabular-nums truncate">
             {parseInt(epochInfo.headEpoch).toLocaleString()}
           </p>
         </div>
-        <div className="min-w-0">
-          <span className="text-text-secondary text-xs sm:text-sm">Current Slot</span>
-          <p className="text-base sm:text-xl font-semibold text-text-primary truncate">
+        <div className="well p-3 min-w-0">
+          <span className="kpi-label block mb-1">Current Slot</span>
+          <p className="font-display text-lg sm:text-xl font-semibold text-text-primary tabular-nums truncate">
             {parseInt(epochInfo.headSlot).toLocaleString()}
           </p>
         </div>
-        <div className="min-w-0">
-          <span className="text-text-secondary text-xs sm:text-sm">Finalized</span>
-          <p className="text-base sm:text-xl font-semibold text-success truncate">
+        <div className="well p-3 min-w-0">
+          <span className="kpi-label block mb-1">Finalized</span>
+          <p className="font-display text-lg sm:text-xl font-semibold text-success tabular-nums truncate">
             {parseInt(epochInfo.finalizedEpoch).toLocaleString()}
           </p>
         </div>
-        <div className="min-w-0">
-          <span className="text-text-secondary text-xs sm:text-sm">Justified</span>
-          <p className="text-base sm:text-xl font-semibold text-info truncate">
+        <div className="well p-3 min-w-0">
+          <span className="kpi-label block mb-1">Justified</span>
+          <p className="font-display text-lg sm:text-xl font-semibold text-quantum tabular-nums truncate">
             {parseInt(epochInfo.justifiedEpoch).toLocaleString()}
           </p>
         </div>
       </div>
 
       {/* Progress Bar */}
-      <div className="mt-3 sm:mt-4">
+      <div>
         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1 sm:gap-0 mb-2">
-          <span className="text-xs sm:text-sm text-text-secondary">
+          <span className="text-xs font-mono text-text-secondary">
             Slot {epochInfo.slotInEpoch} of {epochInfo.slotsPerEpoch}
           </span>
-          <span className="text-xs sm:text-sm text-text-secondary">
-            Next epoch in: <span className="text-accent">{formatTime(timeRemaining)}</span>
+          <span className="text-xs font-mono text-text-secondary">
+            Next epoch in: <span className="text-accent font-semibold">{formatTime(timeRemaining)}</span>
           </span>
         </div>
-        <div className="w-full bg-surface-2 rounded-full h-2 sm:h-2.5 border border-border">
+        <div className="w-full bg-surface-2 rounded-full h-2 border border-border overflow-hidden">
           <div
-            className="bg-gradient-to-r from-accent to-accent-dark h-2 sm:h-2.5 rounded-full transition-all duration-1000"
+            className="bg-gradient-to-r from-accent to-quantum h-2 rounded-full transition-all duration-1000"
             style={{ width: `${progressPercent}%` }}
           ></div>
         </div>

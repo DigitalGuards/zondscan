@@ -1,5 +1,5 @@
 interface BadgeProps {
-  variant: 'success' | 'warning' | 'error' | 'info' | 'neutral' | 'brand'
+  variant: 'success' | 'warning' | 'error' | 'info' | 'neutral' | 'brand' | 'quantum'
   children: React.ReactNode
   size?: 'sm' | 'md'
   dot?: boolean
@@ -15,6 +15,7 @@ const VARIANT_STYLES = {
   info: 'bg-info/10 text-info border-info/25',
   neutral: 'bg-surface-2 text-text-secondary border-border',
   brand: 'bg-accent/10 text-accent border-accent/25',
+  quantum: 'bg-quantum/10 text-quantum border-quantum/25',
 } as const
 
 const DOT_COLORS = {
@@ -24,6 +25,7 @@ const DOT_COLORS = {
   info: 'bg-info',
   neutral: 'bg-text-muted',
   brand: 'bg-accent',
+  quantum: 'bg-quantum',
 } as const
 
 const SIZE_STYLES = {

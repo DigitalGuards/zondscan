@@ -3,6 +3,8 @@ import AddressFingerprint from "../../components/AddressFingerprint";
 import QRCodeButton from "../../components/QRCodeButton";
 import ContractTabs from "../../components/ContractTabs";
 import VerifiedBadge from "../../components/VerifiedBadge";
+import Badge from "../../components/Badge";
+import { trustedContractMetadataABI } from "../../components/ContractMetadataProvenanceNotice";
 import LiveAddressStats from "./live-address-stats";
 import type { AddressAggregateResponse } from "./address-tabs";
 import AddressTabs from "./address-tabs";
@@ -96,6 +98,9 @@ export default function AddressView({ addressData, addressSegment, qnsName }: Ad
         <span aria-hidden="true">{addressIcon}</span>
     ) : null;
 
+    const isContract = Boolean(contractData && contractData.contractCode);
+    const trustedAbi = trustedContractMetadataABI(contractData ?? undefined);
+
     return (
         <main className="detail-content" aria-labelledby={addressHeadingId}>
             <h1 id={addressHeadingId} className="sr-only">
@@ -112,25 +117,28 @@ export default function AddressView({ addressData, addressSegment, qnsName }: Ad
             ]} />
             <section
                 aria-labelledby={addressHeadingId}
-                className="relative overflow-hidden card mb-4 md:mb-6 lg:mb-8"
+                className="relative overflow-hidden card mb-5 md:mb-6"
             >
-                <div className="p-3 md:p-6 lg:p-8">
+                <div className="p-4 md:p-6 lg:p-7">
                     {/* Header */}
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-4 md:mb-6 lg:mb-8 pb-3 md:pb-4 lg:pb-6 border-b border-border">
-                        <div className="flex items-start lg:items-center mb-3 lg:mb-0">
-                            <div className="hidden lg:block">{decorativeIcon}</div>
-                            <div className="flex-1 lg:ml-4">
-                                <div className="flex items-center">
-                                    <div className="block lg:hidden mr-2">{decorativeIcon}</div>
-                                    <div className="text-xs md:text-sm font-medium text-text-secondary">{addressType}</div>
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5 pb-5 border-b border-border">
+                        <div className="flex items-start lg:items-center gap-3.5 min-w-0">
+                            <div className="hidden sm:flex shrink-0 items-center justify-center w-11 h-11 rounded-xl bg-accent/10 border border-accent/20">
+                                {decorativeIcon}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                                <div className="flex items-center flex-wrap gap-2">
+                                    <div className="sm:hidden">{decorativeIcon}</div>
+                                    <span className="eyebrow">{addressType}</span>
+                                    {contractData?.verified && <VerifiedBadge record={contractData} />}
                                 </div>
                                 {qnsName ? (
                                     <ResolvedQnsIdentity name={qnsName} address={addressSegment} />
                                 ) : (
-                                    <div className="flex flex-col lg:flex-row lg:items-center mt-1 gap-2">
+                                    <div className="flex flex-col lg:flex-row lg:items-center mt-1.5 gap-2">
                                         <AddressDisplay address={addressSegment} />
                                         {addressSegment && (
-                                            <div className="flex items-center gap-2 mb-2 lg:mb-0 lg:ml-4">
+                                            <div className="flex items-center gap-2 lg:ml-3">
                                                 <CopyButton value={addressSegment} label="Copy address" />
                                                 <QRCodeButton address={addressSegment} />
                                             </div>
@@ -139,13 +147,13 @@ export default function AddressView({ addressData, addressSegment, qnsName }: Ad
                                 )}
                             </div>
                         </div>
-                        <div className="px-2 md:px-3 lg:px-4 py-1 md:py-1.5 lg:py-2 rounded-lg md:rounded-xl bg-surface-2 self-start lg:self-center">
-                            <span className="text-xs md:text-sm font-medium text-accent">Rank #{rank}</span>
+                        <div className="flex items-center gap-2 self-start lg:self-center shrink-0">
+                            <Badge variant="brand" size="md">Rank #{rank}</Badge>
                         </div>
                     </div>
 
                     {/* Stats Grid */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4 lg:gap-6">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
                         <LiveAddressStats
                             // Same per-address reset as AddressTabs below.
                             key={addressSegment}
@@ -156,146 +164,121 @@ export default function AddressView({ addressData, addressSegment, qnsName }: Ad
 
                     {/* Contract Information */}
                     {contractData && contractData.contractCode && (
-                        <section aria-labelledby="contract-info-heading" className="mt-4 md:mt-6">
-                            <div className="card-simple p-3 md:p-4 lg:p-6 space-y-3 md:space-y-4">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    <h3 id="contract-info-heading" className="text-base md:font-display text-lg font-semibold text-text-primary">
-                                        {contractData.tokenStandard === 'ERC-721'
-                                            ? 'NFT Collection'
-                                            : contractData.tokenStandard === 'ERC-1155'
-                                              ? 'Multi-Token Collection'
-                                              : contractData.isToken
-                                                ? 'Token Contract'
-                                                : 'Contract'} Information
-                                    </h3>
-                                    {contractData.verified && (
-                                        <VerifiedBadge
-                                            record={contractData}
-                                        />
-                                    )}
+                        <section aria-labelledby="contract-info-heading" className="mt-5">
+                            <div className="card-simple p-4 md:p-5 space-y-4">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h3 id="contract-info-heading" className="font-display text-base md:text-lg font-semibold text-text-primary">
+                                            {contractData.tokenStandard === 'ERC-721'
+                                                ? 'NFT Collection'
+                                                : contractData.tokenStandard === 'ERC-1155'
+                                                  ? 'Multi-Token Collection'
+                                                  : contractData.isToken
+                                                    ? 'Token Contract'
+                                                    : 'Contract'} Information
+                                        </h3>
+                                        {contractData.verified && (
+                                            <VerifiedBadge record={contractData} />
+                                        )}
+                                    </div>
+                                    <Badge variant={contractData.status === "0x1" ? "success" : "error"} dot>
+                                        {contractData.status === "0x1" ? "Deployed" : "Failed"}
+                                    </Badge>
                                 </div>
-                                
-                                <div className="space-y-3">
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                                     {/* Creator Address */}
-                                    <div>
-                                        <div className="text-xs md:text-sm text-text-secondary mb-1">Creator Address</div>
-                                        <div className="flex items-center space-x-2">
+                                    <div className="well p-3">
+                                        <div className="kpi-label mb-1.5">Creator Address</div>
+                                        <div className="flex items-center gap-2 min-w-0">
                                             {creatorAddress ? (
                                                 <>
-                                                    <AddressDisplay address={creatorAddress} />
-                                                    <CopyButton value={creatorAddress} label="Copy address" />
+                                                    <Link href={`/address/${creatorAddress}`} className="text-accent hover:text-accent-hover min-w-0 truncate">
+                                                        <AddressDisplay address={creatorAddress} />
+                                                    </Link>
+                                                    <div className="shrink-0">
+                                                        <CopyButton value={creatorAddress} label="Copy address" size="sm" />
+                                                    </div>
                                                 </>
                                             ) : (
-                                                <span className="text-xs md:text-sm text-text-secondary">Unknown</span>
+                                                <span className="text-xs text-text-muted">Unknown</span>
                                             )}
+                                        </div>
+                                    </div>
+
+                                    {/* Creation Transaction */}
+                                    <div className="well p-3">
+                                        <div className="kpi-label mb-1.5">Creation Transaction</div>
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            {contractData.creationTransaction ? (
+                                                <>
+                                                    <Link href={`/tx/${contractData.creationTransaction}`} className="text-xs font-mono text-accent hover:text-accent-hover truncate min-w-0">
+                                                        {contractData.creationTransaction}
+                                                    </Link>
+                                                    <div className="shrink-0">
+                                                        <CopyButton value={contractData.creationTransaction} label="Copy hash" size="sm" />
+                                                    </div>
+                                                </>
+                                            ) : (
+                                                <span className="text-xs text-text-muted">Unknown</span>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Contract Size */}
+                                    <div className="well p-3">
+                                        <div className="kpi-label mb-1.5">Bytecode Size</div>
+                                        <div className="text-sm font-mono font-medium text-text-primary tabular-nums">
+                                            {Math.floor(contractData.contractCode.length * 0.75).toLocaleString('en-US')} bytes
                                         </div>
                                     </div>
 
                                     {/* Token / NFT Information */}
                                     {contractData.isToken && (
                                         <>
-                                            {/* Standard label, surfaces the QRC-X branding
-                                                (DB value stays ERC-X). */}
                                             {contractData.tokenStandard && (
-                                                <div>
-                                                    <div className="text-xs md:text-sm text-text-secondary mb-1">Token Standard</div>
-                                                    <div className="text-xs md:text-sm text-text-secondary">
+                                                <div className="well p-3">
+                                                    <div className="kpi-label mb-1.5">Token Standard</div>
+                                                    <div className="text-sm font-mono font-medium text-text-primary">
                                                         {contractData.tokenStandard.replace(/^ERC-/, 'QRC-')}
                                                     </div>
                                                 </div>
                                             )}
-
-                                            {/* Name */}
-                                            <div>
-                                                <div className="text-xs md:text-sm text-text-secondary mb-1">
+                                            <div className="well p-3">
+                                                <div className="kpi-label mb-1.5">
                                                     {contractData.tokenStandard === 'ERC-20' || !contractData.tokenStandard ? 'Token Name' : 'Collection Name'}
                                                 </div>
-                                                <div className="text-xs md:text-sm text-text-secondary">
+                                                <div className="text-sm font-medium text-text-primary truncate">
                                                     {contractData.name || 'Unknown'}
+                                                    {contractData.symbol ? ` (${contractData.symbol})` : ''}
                                                 </div>
                                             </div>
-
-                                            {/* Symbol */}
-                                            <div>
-                                                <div className="text-xs md:text-sm text-text-secondary mb-1">
-                                                    {contractData.tokenStandard === 'ERC-20' || !contractData.tokenStandard ? 'Token Symbol' : 'Collection Symbol'}
-                                                </div>
-                                                <div className="text-xs md:text-sm text-text-secondary">
-                                                    {contractData.symbol || 'Unknown'}
-                                                </div>
-                                            </div>
-
-                                            {/* Decimals, ERC-20 only */}
                                             {(contractData.tokenStandard === 'ERC-20' || !contractData.tokenStandard) && (
-                                                <div>
-                                                    <div className="text-xs md:text-sm text-text-secondary mb-1">Token Decimals</div>
-                                                    <div className="text-xs md:text-sm text-text-secondary">
+                                                <div className="well p-3">
+                                                    <div className="kpi-label mb-1.5">Token Decimals</div>
+                                                    <div className="text-sm font-mono font-medium text-text-primary">
                                                         {contractData.decimals || '0'}
                                                     </div>
                                                 </div>
                                             )}
                                         </>
                                     )}
-
-                                    {/* Contract Size */}
-                                    <div>
-                                        <div className="text-xs md:text-sm text-text-secondary mb-1">Contract Size</div>
-                                        <div className="text-xs md:text-sm text-text-secondary">
-                                            {/* Base64 string is 4/3 the size of the binary data */}
-                                            {Math.floor(contractData.contractCode.length * 0.75)} bytes
-                                        </div>
-                                    </div>
-
-                                    {/* Creation Transaction */}
-                                    <div>
-                                        <div className="text-xs md:text-sm text-text-secondary mb-1">Creation Transaction</div>
-                                        <div className="flex items-center space-x-2 min-w-0">
-                                            {contractData.creationTransaction ? (
-                                                <>
-                                                    <Link href={`/tx/${contractData.creationTransaction}`} className="text-xs md:text-sm text-accent hover:text-accent-hover break-all min-w-0">
-                                                        {contractData.creationTransaction}
-                                                    </Link>
-                                                    <div className="shrink-0">
-                                                        <CopyButton value={contractData.creationTransaction} label="Copy hash" />
-                                                    </div>
-                                                </>
-                                            ) : (
-                                                <span className="text-xs md:text-sm text-text-secondary">Unknown</span>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {/* Contract Status */}
-                                    <div>
-                                        <div className="text-xs md:text-sm text-text-secondary mb-1">Status</div>
-                                        <div className="text-xs md:text-sm text-text-secondary">
-                                            {contractData.status === "0x1" ? "Success" : "Failed"}
-                                        </div>
-                                    </div>
-
-                                    {/* Contract Code (verified source / ABI / bytecode) +
-                                        Read / Write tabs. Replaces the old standalone bytecode
-                                        block. ContractTabs handles both the unverified state
-                                        (bytecode + Verify & Publish CTA) and the verified state. */}
-                                    <ContractTabs contractData={contractData} />
                                 </div>
+
+                                <ContractTabs contractData={contractData} />
                             </div>
                         </section>
                     )}
                 </div>
             </section>
 
-            {/* Unified activity tab bar. Replaces the old stacked
-                HoldingsDisplay + Activity sections. Each panel inside
-                lazy-loads its own data on first activation, persists the
-                active tab in the URL (?tab=...), and keeps its pagination /
-                filter state across tab switches. */}
+            {/* Unified activity tab bar */}
             <AddressTabs
-                // Force full remount on address change so the lazy-mount
-                // accumulator + child fetch caches start fresh per holder.
                 key={addressSegment}
                 address={addressSegment}
                 initialAggregate={initialAggregate}
+                isContract={isContract}
+                contractAbi={trustedAbi}
             />
         </main>
     );
