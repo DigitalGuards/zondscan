@@ -35,6 +35,7 @@ func ReturnLatestTransactions() ([]models.TransactionByAddress, error) {
 		{Key: "paidFeesWei", Value: 1},
 		{Key: "feeSource", Value: 1},
 		{Key: "receiptStatus", Value: 1},
+		{Key: "revertReason", Value: 1},
 		{Key: "blockNumber", Value: 1},
 	}
 
@@ -103,6 +104,7 @@ func ReturnAllInternalTransactionsByAddress(address string, page, limit int) ([]
 		{Key: "output", Value: 1},
 		{Key: "traceAddress", Value: 1},
 		{Key: "value", Value: 1},
+		{Key: "valueWei", Value: 1},
 		{Key: "gas", Value: 1},
 		{Key: "gasUsed", Value: 1},
 		{Key: "addressFunctionIdentifier", Value: 1},
@@ -167,6 +169,7 @@ func ReturnAllTransactionsByAddress(address string, page, limit int) ([]models.T
 		{Key: "paidFeesWei", Value: 1},
 		{Key: "feeSource", Value: 1},
 		{Key: "receiptStatus", Value: 1},
+		{Key: "revertReason", Value: 1},
 		{Key: "blockNumber", Value: 1},
 	}
 
@@ -239,6 +242,7 @@ func ReturnTransactionsNetwork(page, limit int) ([]models.TransactionByAddress, 
 		{Key: "paidFeesWei", Value: 1},
 		{Key: "feeSource", Value: 1},
 		{Key: "receiptStatus", Value: 1},
+		{Key: "revertReason", Value: 1},
 		{Key: "blockNumber", Value: 1},
 	}
 
@@ -468,15 +472,31 @@ func transferFromIndexedTransaction(block models.ZondDatabaseBlock, tx models.Tr
 		return value
 	}
 	return models.Transfer{
-		ID:             primitive.NewObjectID(),
-		BlockNumber:    ensureHexPrefix(block.Result.Number),
-		BlockHash:      block.Result.Hash,
-		BlockTimestamp: ensureHexPrefix(block.Result.Timestamp),
-		From:           tx.From, To: tx.To, TxHash: tx.Hash, Value: ensureHexPrefix(tx.Value),
-		GasLimit: tx.Gas, GasUsed: tx.GasUsed, GasPrice: ensureHexPrefix(tx.GasPrice),
-		EffectiveGasPrice: tx.EffectiveGasPrice, Status: tx.Status,
-		Nonce: ensureHexPrefix(tx.Nonce), Signature: tx.Signature, Pk: tx.PublicKey,
-		Size: ensureHexPrefix(block.Result.Size), Input: tx.Data,
+		ID:                   primitive.NewObjectID(),
+		BlockNumber:          ensureHexPrefix(block.Result.Number),
+		BlockHash:            block.Result.Hash,
+		BlockTimestamp:       ensureHexPrefix(block.Result.Timestamp),
+		From:                 tx.From,
+		To:                   tx.To,
+		TxHash:               tx.Hash,
+		Value:                ensureHexPrefix(tx.Value),
+		GasLimit:             tx.Gas,
+		GasUsed:              tx.GasUsed,
+		GasPrice:             ensureHexPrefix(tx.GasPrice),
+		MaxFeePerGas:         tx.MaxFeePerGas,
+		MaxPriorityFeePerGas: tx.MaxPriorityFeePerGas,
+		AccessList:           tx.AccessList,
+		EffectiveGasPrice:    tx.EffectiveGasPrice,
+		BaseFeeBurnedWei:     tx.BaseFeeBurnedWei,
+		PriorityTipWei:       tx.PriorityTipWei,
+		RevertReason:         tx.RevertReason,
+		Descriptor:           tx.Descriptor,
+		Status:               tx.Status,
+		Nonce:                ensureHexPrefix(tx.Nonce),
+		Signature:            tx.Signature,
+		Pk:                   tx.PublicKey,
+		Size:                 ensureHexPrefix(block.Result.Size),
+		Input:                tx.Data,
 	}
 }
 
@@ -681,6 +701,7 @@ func ReturnNonZeroTransactions(address string, page, limit int) ([]models.Transa
 		{Key: "paidFeesWei", Value: 1},
 		{Key: "feeSource", Value: 1},
 		{Key: "receiptStatus", Value: 1},
+		{Key: "revertReason", Value: 1},
 		{Key: "from", Value: 1},
 		{Key: "to", Value: 1},
 		{Key: "blockNumber", Value: 1},

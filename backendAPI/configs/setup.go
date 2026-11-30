@@ -110,6 +110,9 @@ func bindCollections(client *mongo.Client) {
 	SyncStateCollection = db.Collection(syncStateCollName)
 	TokenMetadataCollection = db.Collection(tokenMetadataCollName)
 	MarketTradesCollection = db.Collection(marketTradesCollName)
+	WithdrawalsCollection = db.Collection(withdrawalsCollName)
+	EventLogsCollection = db.Collection(eventLogsCollName)
+	TokenApprovalsCollection = db.Collection(tokenApprovalsCollName)
 }
 
 // marketTradesRetention bounds how long collected venue trades are kept.
@@ -393,6 +396,63 @@ func createIndexes(db *mongo.Database) {
 		},
 	}
 
+	withdrawalsIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "withdrawalIndex", Value: 1}},
+			Options: options.Index().SetName("withdrawals_index_unique").SetUnique(true),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumberInt", Value: -1}, {Key: "withdrawalIndex", Value: -1}},
+			Options: options.Index().SetName("withdrawals_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("withdrawals_address_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "validatorIndex", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("withdrawals_validator_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("withdrawals_block_hex_idx"),
+		},
+	}
+
+	eventLogsIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "blockNumberInt", Value: -1}, {Key: "logIndexInt", Value: -1}},
+			Options: options.Index().SetName("event_logs_address_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "address", Value: 1}, {Key: "topic0", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("event_logs_address_topic0_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "txHash", Value: 1}, {Key: "logIndexInt", Value: 1}},
+			Options: options.Index().SetName("event_logs_tx_hash_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("event_logs_block_hex_idx"),
+		},
+	}
+
+	tokenApprovalsIndexes := []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "owner", Value: 1}, {Key: "blockNumberInt", Value: -1}, {Key: "logIndexInt", Value: -1}},
+			Options: options.Index().SetName("token_approvals_owner_block_desc_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "tokenAddress", Value: 1}, {Key: "owner", Value: 1}, {Key: "blockNumberInt", Value: -1}},
+			Options: options.Index().SetName("token_approvals_token_owner_idx"),
+		},
+		{
+			Keys:    bson.D{{Key: "blockNumber", Value: 1}},
+			Options: options.Index().SetName("token_approvals_block_hex_idx"),
+		},
+	}
+
 	// Map of collection name -> indexes to create
 	collections := map[string][]mongo.IndexModel{
 		blocksCollName:                       blocksIndexes,
@@ -408,6 +468,9 @@ func createIndexes(db *mongo.Database) {
 		validatorsCollName:                   validatorsIndexes,
 		tokenTransfersCollName:               tokenTransfersIndexes,
 		tokenBalancesCollName:                tokenBalancesIndexes,
+		withdrawalsCollName:                  withdrawalsIndexes,
+		eventLogsCollName:                    eventLogsIndexes,
+		tokenApprovalsCollName:               tokenApprovalsIndexes,
 	}
 
 	for collName, indexes := range collections {

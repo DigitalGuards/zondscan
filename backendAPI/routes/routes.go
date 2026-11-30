@@ -169,4 +169,9 @@ func UserRoute(router *gin.Engine) {
 	router.GET("/pending-tx-eta/:hash", handlePendingTxETA)
 	router.GET("/gas/summary", handleGasSummary)
 	router.GET("/gas/history", handleGasHistory)
+	router.GET("/withdrawals", handleWithdrawals)
+	router.GET("/address/:address/withdrawals", handleAddressWithdrawals)
+	router.GET("/validator/:id/withdrawals", handleValidatorWithdrawals)
+	router.GET("/contract/:address/logs", handleContractLogs)
+	router.GET("/address/:address/approvals", handleAddressApprovals)
 }

@@ -23,6 +23,7 @@ type InternalTx struct {
 	// we re-stringify in the route handler so the frontend can format it
 	// consistently with everything else.
 	Value                     float64 `json:"value" bson:"value"`
+	ValueWei                  string  `json:"valueWei,omitempty" bson:"valueWei,omitempty"`
 	Gas                       string  `json:"gas" bson:"gas"`
 	GasUsed                   string  `json:"gasUsed" bson:"gasUsed"`
 	AddressFunctionIdentifier string  `json:"addressFunctionIdentifier" bson:"addressFunctionIdentifier"`

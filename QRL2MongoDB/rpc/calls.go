@@ -142,6 +142,10 @@ type DebugTraceResult struct {
 	// contract creations. The top-level frame is not included; it already
 	// exists as the outer transaction row.
 	InternalCalls []InternalCall
+	// TraceError and RevertReason surface top-level VM execution failure details
+	// decoded by go-qrl's callTracer (for example ABI Error(string) messages).
+	TraceError   string
+	RevertReason string
 	// Err is non-nil when the RPC call itself failed (network error, unmarshal error, etc.).
 	// A nil Err with empty TransactionType means the trace has no relevant call data.
 	Err error
@@ -164,6 +168,8 @@ type InternalCall struct {
 	// Value is the QRL amount moved by this frame (wei / QUANTA), matching
 	// the float schema of the existing collection.
 	Value float64
+	// ValueWei carries the exact base-10 wei integer string without float64 drift.
+	ValueWei string
 	// Gas and GasUsed are raw hex strings ("0x0" when absent).
 	Gas     string
 	GasUsed string
@@ -214,7 +220,9 @@ func flattenCalls(calls []models.Call, path []int) []InternalCall {
 		hasValue := isValueTransferOp && value != nil && value.Sign() > 0
 		if hasValue || strings.HasPrefix(call.Type, "CREATE") {
 			valueFloat := 0.0
+			valueWei := "0"
 			if hasValue {
+				valueWei = value.String()
 				divisor := new(big.Float).SetFloat64(float64(utils.QUANTA))
 				quo := new(big.Float).Quo(new(big.Float).SetInt(value), divisor)
 				valueFloat, _ = quo.Float64()
@@ -243,6 +251,7 @@ func flattenCalls(calls []models.Call, path []int) []InternalCall {
 				Output:       hexOrDefault(call.Output, "0x"),
 				TraceAddress: tracePath,
 				Value:        valueFloat,
+				ValueWei:     valueWei,
 				Gas:          hexOrDefault(call.Gas, "0x0"),
 				GasUsed:      hexOrDefault(call.GasUsed, "0x0"),
 			})
@@ -319,6 +328,8 @@ func CallDebugTraceTransaction(hash string) DebugTraceResult {
 	}
 
 	var res DebugTraceResult
+	res.TraceError = tracerResponse.Result.Error
+	res.RevertReason = tracerResponse.Result.RevertReason
 
 	// Flatten the nested call frames before the legacy top-level gate below:
 	// a transaction whose top-level frame carries no interesting call data
@@ -379,9 +390,13 @@ func CallDebugTraceTransaction(hash string) DebugTraceResult {
 		tracerResponse.Result.Type == "CALL"
 
 	if !hasValidCallData {
-		// Keep the flattened sub-frames even when the legacy top-level
-		// fields stay empty; the caller persists them independently.
-		return DebugTraceResult{InternalCalls: res.InternalCalls}
+		// Keep the flattened sub-frames and top-level failure diagnostics even
+		// when the legacy top-level fields stay empty.
+		return DebugTraceResult{
+			InternalCalls: res.InternalCalls,
+			TraceError:    res.TraceError,
+			RevertReason:  res.RevertReason,
+		}
 	}
 
 	// Validate addresses and convert to Q format
@@ -644,4 +659,57 @@ func GetTxDetailsByHash(txHash string) (*models.TransactionResult, error) {
 	}
 
 	return &tx.Result, nil
+}
+
+// GetBlockReceipts fetches every transaction receipt in a block in a single
+// qrl_getBlockReceipts RPC call. Returns an error if the upstream node does not
+// support qrl_getBlockReceipts so callers can fall back to per-tx receipt reads.
+func GetBlockReceipts(blockNrOrHash string) ([]*models.TransactionReceipt, error) {
+	if strings.TrimSpace(blockNrOrHash) == "" {
+		return nil, fmt.Errorf("block identifier is required")
+	}
+	var resp struct {
+		Jsonrpc string `json:"jsonrpc"`
+		ID      int    `json:"id"`
+		Result  []struct {
+			BlockHash         string       `json:"blockHash"`
+			BlockNumber       string       `json:"blockNumber"`
+			ContractAddress   string       `json:"contractAddress"`
+			CumulativeGasUsed string       `json:"cumulativeGasUsed"`
+			From              string       `json:"from"`
+			GasUsed           string       `json:"gasUsed"`
+			EffectiveGasPrice string       `json:"effectiveGasPrice"`
+			Logs              []models.Log `json:"logs"`
+			LogsBloom         string       `json:"logsBloom"`
+			Status            string       `json:"status"`
+			To                string       `json:"to"`
+			TransactionHash   string       `json:"transactionHash"`
+			TransactionIndex  string       `json:"transactionIndex"`
+		} `json:"result"`
+	}
+	if err := rpcCall("qrl_getBlockReceipts", []interface{}{blockNrOrHash}, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Result == nil {
+		return nil, fmt.Errorf("qrl_getBlockReceipts returned null for %s", blockNrOrHash)
+	}
+	receipts := make([]*models.TransactionReceipt, len(resp.Result))
+	for i, r := range resp.Result {
+		rec := &models.TransactionReceipt{Jsonrpc: resp.Jsonrpc, ID: resp.ID}
+		rec.Result.BlockHash = r.BlockHash
+		rec.Result.BlockNumber = r.BlockNumber
+		rec.Result.ContractAddress = r.ContractAddress
+		rec.Result.CumulativeGasUsed = r.CumulativeGasUsed
+		rec.Result.From = r.From
+		rec.Result.GasUsed = r.GasUsed
+		rec.Result.EffectiveGasPrice = r.EffectiveGasPrice
+		rec.Result.Logs = r.Logs
+		rec.Result.LogsBloom = r.LogsBloom
+		rec.Result.Status = r.Status
+		rec.Result.To = r.To
+		rec.Result.TransactionHash = r.TransactionHash
+		rec.Result.TransactionIndex = r.TransactionIndex
+		receipts[i] = rec
+	}
+	return receipts, nil
 }
