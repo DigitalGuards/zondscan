@@ -78,19 +78,40 @@ func resolveMetadataURI(uri, gatewayURL string) (string, error) {
 	return "", fmt.Errorf("unsupported URI scheme: %s", truncate(uri, 80))
 }
 
-// joinGateway pastes the path onto the gateway URL. The gateway is
-// guaranteed (by loadMetadataServiceConfig) to end in "/", so a clean
-// concatenation is correct.
-func joinGateway(gateway, path string) (string, error) {
-	if path == "" {
+// joinGateway appends a validated CID and safe relative subpath onto the
+// gateway URL. Path traversal segments (".", ".."), backslashes, query/fragment
+// delimiters ("?", "#"), and control characters are rejected so an untrusted
+// contract URI cannot escape the gateway's IPFS prefix.
+func joinGateway(gateway, rawPath string) (string, error) {
+	if rawPath == "" {
 		return "", fmt.Errorf("empty CID/path")
 	}
-	// Sanity: the CID portion must validate.
-	first := strings.SplitN(path, "/", 2)[0]
-	if !looksLikeCID(first) {
-		return "", fmt.Errorf("invalid CID: %s", truncate(first, 80))
+	if strings.ContainsAny(rawPath, "\\?#") {
+		return "", fmt.Errorf("invalid characters in IPFS path: %s", truncate(rawPath, 80))
 	}
-	return gateway + path, nil
+	for i := 0; i < len(rawPath); i++ {
+		if rawPath[i] <= 0x1f || rawPath[i] == 0x7f {
+			return "", fmt.Errorf("control character in IPFS path")
+		}
+	}
+	segments := strings.Split(rawPath, "/")
+	if len(segments) == 0 || !looksLikeCID(segments[0]) {
+		return "", fmt.Errorf("invalid CID: %s", truncate(segments[0], 80))
+	}
+	for i, seg := range segments {
+		if seg == "." || seg == ".." {
+			return "", fmt.Errorf("path traversal segment in IPFS path")
+		}
+		// Reject empty interior segments (e.g. "//") and percent-encoded traversal.
+		if i > 0 && seg == "" && i < len(segments)-1 {
+			return "", fmt.Errorf("empty segment in IPFS path")
+		}
+		unescaped, err := url.PathUnescape(seg)
+		if err != nil || unescaped == "." || unescaped == ".." || strings.ContainsAny(unescaped, "/\\") {
+			return "", fmt.Errorf("invalid encoded segment in IPFS path")
+		}
+	}
+	return gateway + rawPath, nil
 }
 
 func truncate(s string, n int) string {

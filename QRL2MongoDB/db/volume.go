@@ -31,16 +31,20 @@ func GetDailyTransactionVolume() {
 		return
 	}
 
-	// Calculate volume for the last 24 hours
+	// Calculate volume for the last 24 hours. Narrow via the indexed timestamp
+	// range when both hex values share width, and always verify numeric bounds
+	// in Go so hex width transitions never skew the 24h window.
 	currentBlockTimestamp := latestBlock.Result.Timestamp
 	targetBlockTimestamp := utils.SubtractHexNumbers(currentBlockTimestamp, "0x15180") // 0x15180 = 86400 (24 hours in seconds)
+	currentTS := utils.HexToInt64(currentBlockTimestamp)
+	targetTS := utils.HexToInt64(targetBlockTimestamp)
 
-	// Query transfers within the time range using MongoDB filter
-	filter := bson.M{
-		"blockTimestamp": bson.M{
+	filter := bson.M{}
+	if len(targetBlockTimestamp) == len(currentBlockTimestamp) {
+		filter["blockTimestamp"] = bson.M{
 			"$gte": targetBlockTimestamp,
 			"$lte": currentBlockTimestamp,
-		},
+		}
 	}
 
 	cursor, err := configs.TransferCollections.Find(ctx, filter)
@@ -59,8 +63,16 @@ func GetDailyTransactionVolume() {
 			configs.Logger.Debug("Failed to decode transfer", zap.Error(err))
 			continue
 		}
+		txTS := utils.HexToInt64(singleTransfer.BlockTimestamp)
+		if txTS < targetTS || txTS > currentTS {
+			continue
+		}
 		totalVolume += singleTransfer.Value
 		transferCount++
+	}
+	if err := cursor.Err(); err != nil {
+		configs.Logger.Error("Daily volume cursor failed; keeping previous stored volume", zap.Error(err))
+		return
 	}
 
 	configs.Logger.Info("Calculated daily volume",

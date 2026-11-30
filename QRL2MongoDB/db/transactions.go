@@ -50,6 +50,34 @@ func ProcessTransactions(block models.ZondDatabaseBlock) error {
 			}
 		}
 	}
+
+	// Refresh native QRL balances for block-level recipients that do not appear
+	// as outer transaction parties: the block proposer fee recipient (miner) and
+	// consensus-layer execution withdrawal recipients.
+	blockRecipients := make(map[string]struct{}, 1+len(block.Result.Withdrawals))
+	if miner := strings.TrimSpace(block.Result.Miner); miner != "" {
+		if err := validation.ValidateAddress(miner); err == nil {
+			blockRecipients[validation.ConvertToQAddress(miner)] = struct{}{}
+		}
+	}
+	for _, w := range block.Result.Withdrawals {
+		addr := strings.TrimSpace(w.Address)
+		if addr == "" {
+			continue
+		}
+		if err := validation.ValidateAddress(addr); err == nil {
+			blockRecipients[validation.ConvertToQAddress(addr)] = struct{}{}
+		}
+	}
+	for addr := range blockRecipients {
+		if err := RefreshAddressBalanceAtBlock(addr, block.Result.Hash, false); err != nil {
+			configs.Logger.Warn("Failed to refresh block recipient balance",
+				zap.String("address", addr),
+				zap.String("block", block.Result.Number),
+				zap.Error(err))
+			errs = append(errs, err)
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -806,6 +834,28 @@ func processTransactionData(tx *models.Transaction, blockTimestamp string, to st
 		errs = append(errs, err)
 	}
 
+	// Refresh native balances for addresses touched by internal value transfers
+	// (skipping outer from/to/contractAddress already refreshed above).
+	internalAddrs := make(map[string]bool)
+	for _, call := range trace.InternalCalls {
+		isCreate := strings.HasPrefix(call.Type, "CREATE")
+		if call.From != "" && call.From != from && call.From != to && call.From != contractAddress {
+			internalAddrs[call.From] = internalAddrs[call.From] || false
+		}
+		if call.To != "" && call.To != from && call.To != to && call.To != contractAddress {
+			internalAddrs[call.To] = internalAddrs[call.To] || isCreate
+		}
+	}
+	for addr, addrIsContract := range internalAddrs {
+		if err := RefreshAddressBalanceAtBlock(addr, tx.BlockHash, addrIsContract); err != nil {
+			configs.Logger.Warn("Failed to refresh internal call address balance",
+				zap.String("address", addr),
+				zap.String("txHash", txHash),
+				zap.Error(err))
+			errs = append(errs, err)
+		}
+	}
+
 	// Legacy float fields, kept for backward-compatible numeric queries (e.g.
 	// amount $gt 0). The exact, drift-free value travels alongside them as the
 	// amountWei / paidFeesWei base-10 integer strings (value and feesBig).
@@ -988,7 +1038,17 @@ func TransactionByAddressCollection(timeStamp string, txType string, from string
 // RefreshAddressBalance fetches the current canonical balance of one address
 // and clears any rollback stale marker only after the Mongo write succeeds.
 func RefreshAddressBalance(address string, isContract bool) error {
-	responseBalance, err := rpc.GetBalance(address)
+	return RefreshAddressBalanceAtBlock(address, "latest", isContract)
+}
+
+// RefreshAddressBalanceAtBlock fetches an address's native QRL balance pinned to
+// blockNrOrHash (falling back to "latest" when empty or when a non-archive node
+// rejects an old block hash) and upserts the addresses row.
+func RefreshAddressBalanceAtBlock(address string, blockNrOrHash string, isContract bool) error {
+	responseBalance, err := rpc.GetBalanceAtBlock(address, blockNrOrHash)
+	if err != nil && blockNrOrHash != "" && blockNrOrHash != "latest" {
+		responseBalance, err = rpc.GetBalanceAtBlock(address, "latest")
+	}
 	if err != nil {
 		return fmt.Errorf("get native balance for %s: %w", address, err)
 	}

@@ -7,9 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"math/big"
-	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -209,7 +207,11 @@ func flattenCalls(calls []models.Call, path []int) []InternalCall {
 		tracePath = append(tracePath, i)
 
 		value := parseHexBig(call.Value)
-		hasValue := value != nil && value.Sign() > 0
+		// DELEGATECALL inherits msg.value from its parent frame in QRVM without
+		// transferring QRL, and STATICCALL cannot transfer value. Only treat
+		// value-moving opcodes (CALL, etc.) as internal QRL transfers.
+		isValueTransferOp := call.Type != "DELEGATECALL" && call.Type != "STATICCALL"
+		hasValue := isValueTransferOp && value != nil && value.Sign() > 0
 		if hasValue || strings.HasPrefix(call.Type, "CREATE") {
 			valueFloat := 0.0
 			if hasValue {
@@ -478,15 +480,24 @@ func decodeAddressAndAmountInput(input string) (string, uint64, error) {
 }
 
 func GetBalance(address string) (string, error) {
+	return GetBalanceAtBlock(address, "latest")
+}
+
+// GetBalanceAtBlock fetches an account's native QRL balance at a specific block
+// tag, height, or canonical block hash (defaults to "latest" when empty).
+func GetBalanceAtBlock(address string, blockNrOrHash string) (string, error) {
 	// Validate input address format
 	if err := validation.ValidateAddress(address); err != nil {
 		return "", fmt.Errorf("invalid address format: %v", err)
+	}
+	if strings.TrimSpace(blockNrOrHash) == "" {
+		blockNrOrHash = "latest"
 	}
 
 	var result struct {
 		Result string `json:"result"`
 	}
-	if err := rpcCall("qrl_getBalance", []interface{}{address, "latest"}, &result); err != nil {
+	if err := rpcCall("qrl_getBalance", []interface{}{address, blockNrOrHash}, &result); err != nil {
 		zap.L().Info("Failed to execute request", zap.Error(err))
 		return "", err
 	}
@@ -497,126 +508,6 @@ func GetBalance(address string) (string, error) {
 	}
 
 	return result.Result, nil
-}
-
-// GetValidators fetches every page of validators from the beacon chain API
-// and returns the parsed pages. Persistence is the caller's concern
-// (synchroniser feeds the pages to services.StoreValidators); keeping this
-// function transport-only keeps rpc free of any db/services dependency.
-func GetValidators() ([]models.BeaconValidatorResponse, error) {
-	zap.L().Info("Starting GetValidators call to beacon chain API")
-
-	beaconchainURL := os.Getenv("BEACONCHAIN_API")
-	if beaconchainURL == "" {
-		return nil, fmt.Errorf("BEACONCHAIN_API environment variable not set")
-	}
-
-	// Base URL for the validators endpoint
-	baseURL := strings.TrimRight(beaconchainURL, "/") + "/qrl/v1alpha1/validators"
-	client := GetHTTPClient()
-
-	pageToken := ""
-	// Safety ceiling against a misbehaving API that keeps returning page
-	// tokens, not an expected operating point. Pagination normally ends when
-	// NextPageToken comes back empty; the old cap of 3 silently truncated the
-	// validator set once it outgrew three pages.
-	const maxPages = 100
-	var pages []models.BeaconValidatorResponse
-
-	for {
-		requestURL := baseURL
-		if pageToken != "" {
-			requestURL += "?page_token=" + pageToken
-		}
-
-		req, err := http.NewRequest("GET", requestURL, nil)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create request: %v", err)
-		}
-
-		resp, err := client.Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get response from beacon API: %v", err)
-		}
-
-		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
-			return nil, fmt.Errorf("unexpected status code from beacon API: %d", resp.StatusCode)
-		}
-
-		body, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if err != nil {
-			return nil, fmt.Errorf("failed to read response body: %v", err)
-		}
-
-		var beaconResponse models.BeaconValidatorResponse
-		err = json.Unmarshal(body, &beaconResponse)
-		if err != nil {
-			return nil, fmt.Errorf("failed to unmarshal response: %v", err)
-		}
-
-		pages = append(pages, beaconResponse)
-
-		// Check if there's a next page
-		if beaconResponse.NextPageToken == "" {
-			break
-		}
-		if len(pages) >= maxPages {
-			zap.L().Warn("Validator pagination hit safety ceiling, result truncated",
-				zap.Int("max_pages", maxPages))
-			break
-		}
-		pageToken = beaconResponse.NextPageToken
-	}
-
-	zap.L().Info("Completed fetching validators",
-		zap.Int("pages_processed", len(pages)))
-
-	return pages, nil
-}
-
-// GetBeaconChainHead fetches the current chain head information from the beacon chain API
-func GetBeaconChainHead() (*models.BeaconChainHeadResponse, error) {
-	beaconchainURL := os.Getenv("BEACONCHAIN_API")
-	if beaconchainURL == "" {
-		return nil, fmt.Errorf("BEACONCHAIN_API environment variable not set")
-	}
-
-	url := strings.TrimRight(beaconchainURL, "/") + "/qrl/v1alpha1/beacon/chainhead"
-	client := GetHTTPClient()
-
-	req, err := http.NewRequest("GET", url, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %v", err)
-	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get response from beacon API: %v", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code from beacon API: %d", resp.StatusCode)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read response body: %v", err)
-	}
-
-	var chainHead models.BeaconChainHeadResponse
-	if err := json.Unmarshal(body, &chainHead); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal response: %v", err)
-	}
-
-	zap.L().Debug("Fetched beacon chain head",
-		zap.String("headEpoch", chainHead.HeadEpoch),
-		zap.String("headSlot", chainHead.HeadSlot),
-		zap.String("finalizedEpoch", chainHead.FinalizedEpoch))
-
-	return &chainHead, nil
 }
 
 func GetCode(address string, blockNrOrHash string) (string, error) {

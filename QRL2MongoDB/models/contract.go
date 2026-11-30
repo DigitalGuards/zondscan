@@ -147,6 +147,11 @@ type ContractInfo struct {
 	MetadataRetryCount  int    `bson:"metadataRetryCount,omitempty" json:"-"`
 	MetadataNextRetryAt string `bson:"metadataNextRetryAt,omitempty" json:"-"`
 
+	// ReprocessCheckedAt marks when the hourly contract reprocess pass probed
+	// optional token/NFT metadata so plain contracts and URI-less NFTs are not
+	// re-probed indefinitely on every hourly sweep.
+	ReprocessCheckedAt string `bson:"reprocessCheckedAt,omitempty" json:"-"`
+
 	// Source-verification fields, mirror backendAPI/models/contract.go.
 	// Written exclusively by the backend verify endpoint; the syncer
 	// holds them only for round-trip preservation.

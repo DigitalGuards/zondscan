@@ -3,6 +3,7 @@ package synchroniser
 import (
 	"QRL2MongoDB/configs"
 	"QRL2MongoDB/db"
+	"QRL2MongoDB/models"
 	"QRL2MongoDB/rpc"
 	"QRL2MongoDB/services"
 	"QRL2MongoDB/utils"
@@ -166,9 +167,14 @@ func StartContractReprocessingJob(stopCh <-chan struct{}) {
 		for {
 			configs.Logger.Info("Starting contract reprocessing job")
 
-			lockChainMutation()
-			err := db.ReprocessIncompleteContracts()
-			chainMutationMu.Unlock()
+			// Run RPC probes outside chainMutationMu so live block sync and
+			// rollbacks are never stalled; acquire the mutation lock only for
+			// each short Mongo write.
+			err := db.ReprocessIncompleteContractsWithStop(stopCh, func(c models.ContractInfo) error {
+				lockChainMutation()
+				defer chainMutationMu.Unlock()
+				return db.StoreContract(c)
+			})
 			if err != nil {
 				configs.Logger.Error("Contract reprocessing job failed", zap.Error(err))
 			}
@@ -373,11 +379,27 @@ func shouldUseBatchSync(lastProcessedBlockNum, latestBlockNum int64) bool {
 	return latestBlockNum-lastProcessedBlockNum > BatchSyncThreshold
 }
 
-// updateDataPeriodically updates market data, wallet counts, and other statistics
-func updateDataPeriodically() {
+// updateDataPeriodically updates market data, wallet counts, and other statistics.
+// Honors stopCh so CoinGecko retry backoffs cancel promptly during shutdown.
+func updateDataPeriodically(stopCh <-chan struct{}) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if stopCh != nil {
+		go func() {
+			select {
+			case <-stopCh:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
+
 	// Update market data
 	configs.Logger.Info("Updating CoinGecko data...")
-	db.PeriodicallyUpdateCoinGeckoData()
+	db.PeriodicallyUpdateCoinGeckoDataContext(ctx)
+	if ctx.Err() != nil {
+		return
+	}
 
 	// Update wallet count
 	configs.Logger.Info("Counting wallets...")
@@ -455,12 +477,12 @@ func singleBlockInsertion(stopCh <-chan struct{}) {
 		defer ticker.Stop()
 
 		// Run immediately on start
-		updateDataPeriodically()
+		updateDataPeriodically(stopCh)
 
 		for {
 			select {
 			case <-ticker.C:
-				updateDataPeriodically()
+				updateDataPeriodically(stopCh)
 			case <-stopCh:
 				configs.Logger.Info("Stopping data updates on shutdown signal")
 				return

@@ -14,16 +14,26 @@ import (
 )
 
 const (
-	maxRetries = 3
-	baseDelay  = 30 * time.Second // Increased base delay
-	maxDelay   = 5 * time.Minute  // Maximum delay between retries
-	timeout    = 10 * time.Second
+	maxRetries            = 3
+	baseDelay             = 30 * time.Second // Increased base delay
+	maxDelay              = 5 * time.Minute  // Maximum delay between retries
+	timeout               = 10 * time.Second
+	maxCoinGeckoRespBytes = 4 << 20 // 4 MiB
 )
 
+var coinGeckoHTTPClient = &http.Client{Timeout: timeout}
+
 func FetchCoinGeckoData() (*models.MarketDataResponse, error) {
+	return FetchCoinGeckoDataContext(context.Background())
+}
+
+func FetchCoinGeckoDataContext(ctx context.Context) (*models.MarketDataResponse, error) {
 	var lastErr error
 	for attempt := 1; attempt <= maxRetries; attempt++ {
-		data, err := fetchWithTimeout()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		data, err := fetchWithTimeout(ctx)
 		if err == nil {
 			return data, nil
 		}
@@ -45,15 +55,21 @@ func FetchCoinGeckoData() (*models.MarketDataResponse, error) {
 				zap.Duration("delay", delay),
 				zap.Int("attempt", attempt))
 
-			time.Sleep(delay)
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, ctx.Err()
+			case <-timer.C:
+			}
 		}
 	}
 
 	return nil, fmt.Errorf("failed after %d attempts, last error: %v", maxRetries, lastErr)
 }
 
-func fetchWithTimeout() (*models.MarketDataResponse, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+func fetchWithTimeout(parent context.Context) (*models.MarketDataResponse, error) {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, "GET", configs.COINGECKO_URL, nil)
@@ -61,8 +77,7 @@ func fetchWithTimeout() (*models.MarketDataResponse, error) {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	client := &http.Client{}
-	resp, err := client.Do(req)
+	resp, err := coinGeckoHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
@@ -73,12 +88,12 @@ func fetchWithTimeout() (*models.MarketDataResponse, error) {
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return nil, fmt.Errorf("unexpected status code: %d, body: %s", resp.StatusCode, string(body))
 	}
 
 	var data models.MarketDataResponse
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxCoinGeckoRespBytes)).Decode(&data); err != nil {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
 

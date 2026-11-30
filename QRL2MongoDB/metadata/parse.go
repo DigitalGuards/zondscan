@@ -31,12 +31,44 @@ type tokenMetadataDocument struct {
 	Attributes  []models.TokenAttribute
 }
 
+const (
+	maxMetadataNameBytes        = 256
+	maxMetadataDescriptionBytes = 4096
+	maxMetadataURLBytes         = 2048
+	maxAttrKeyBytes             = 128
+	maxAttrValueBytes           = 512
+)
+
+// sanitizeMetadataString strips ASCII control characters (optionally keeping
+// newlines and tabs for multi-line descriptions) and caps UTF-8 byte length so
+// untrusted off-chain JSON cannot bloat MongoDB documents or UI payloads.
+func sanitizeMetadataString(s string, maxBytes int, allowMultiline bool) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.Grow(min(len(s), maxBytes))
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			if !allowMultiline || (r != '\n' && r != '\t') {
+				continue
+			}
+		}
+		if b.Len()+len(string(r)) > maxBytes {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return strings.TrimSpace(b.String())
+}
+
 // safeExternalURL returns the trimmed value only when it carries an http(s)
 // scheme. Anything else (javascript:, data:, relative paths, etc.) is dropped
 // to an empty string so an attacker-controlled contractURI/tokenURI cannot
 // persist a hostile external_url. Defense-in-depth alongside frontend escaping.
 func safeExternalURL(s string) string {
-	t := strings.TrimSpace(s)
+	t := sanitizeMetadataString(s, maxMetadataURLBytes, false)
 	lower := strings.ToLower(t)
 	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
 		return t
@@ -79,9 +111,9 @@ func parseMetadataJSON(body []byte) (metadataDocument, error) {
 		return strings.TrimSpace(s)
 	}
 	doc := metadataDocument{
-		Name:        stringField("name"),
-		Description: stringField("description"),
-		Image:       stringField("image"),
+		Name:        sanitizeMetadataString(stringField("name"), maxMetadataNameBytes, false),
+		Description: sanitizeMetadataString(stringField("description"), maxMetadataDescriptionBytes, true),
+		Image:       sanitizeMetadataString(stringField("image"), maxMetadataURLBytes, false),
 		ExternalURL: safeExternalURL(stringField("external_url")),
 	}
 	return doc, nil
@@ -119,9 +151,9 @@ func parseTokenMetadataJSON(body []byte) (tokenMetadataDocument, error) {
 	}
 
 	out := tokenMetadataDocument{
-		Name:        stringField("name"),
-		Description: stringField("description"),
-		Image:       stringField("image"),
+		Name:        sanitizeMetadataString(stringField("name"), maxMetadataNameBytes, false),
+		Description: sanitizeMetadataString(stringField("description"), maxMetadataDescriptionBytes, true),
+		Image:       sanitizeMetadataString(stringField("image"), maxMetadataURLBytes, false),
 		ExternalURL: safeExternalURL(stringField("external_url")),
 	}
 
@@ -139,9 +171,9 @@ func parseTokenMetadataJSON(body []byte) (tokenMetadataDocument, error) {
 						continue
 					}
 					attr := models.TokenAttribute{
-						TraitType:   stringifyAttrField(m["trait_type"]),
-						Value:       stringifyAttrField(m["value"]),
-						DisplayType: stringifyAttrField(m["display_type"]),
+						TraitType:   sanitizeMetadataString(stringifyAttrField(m["trait_type"]), maxAttrKeyBytes, false),
+						Value:       sanitizeMetadataString(stringifyAttrField(m["value"]), maxAttrValueBytes, false),
+						DisplayType: sanitizeMetadataString(stringifyAttrField(m["display_type"]), maxAttrKeyBytes, false),
 					}
 					if attr.TraitType == "" && attr.Value == "" {
 						continue // empty attr, skip

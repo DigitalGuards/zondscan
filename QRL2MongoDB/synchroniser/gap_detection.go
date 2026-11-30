@@ -78,20 +78,20 @@ func repairHeights(fromNum, toNum int64, rows []observedGapBlock) []string {
 
 // trackFailedBlock records a failed block for later retry
 func trackFailedBlock(blockNumber string, err error) {
-	existing, loaded := failedBlocks.Load(blockNumber)
-	if loaded {
-		failed := existing.(*FailedBlock)
+	failedBlocksMu.Lock()
+	if failed, ok := failedBlocks[blockNumber]; ok {
 		failed.Attempts++
 		failed.LastError = err
 		failed.LastAttempt = time.Now()
 	} else {
-		failedBlocks.Store(blockNumber, &FailedBlock{
+		failedBlocks[blockNumber] = &FailedBlock{
 			BlockNumber: blockNumber,
 			Attempts:    1,
 			LastError:   err,
 			LastAttempt: time.Now(),
-		})
+		}
 	}
+	failedBlocksMu.Unlock()
 	configs.Logger.Warn("Tracked failed block for retry",
 		zap.String("block", blockNumber),
 		zap.Error(err))
@@ -99,7 +99,9 @@ func trackFailedBlock(blockNumber string, err error) {
 
 // clearFailedBlock removes a block from the failed tracking after successful sync
 func clearFailedBlock(blockNumber string) {
-	failedBlocks.Delete(blockNumber)
+	failedBlocksMu.Lock()
+	delete(failedBlocks, blockNumber)
+	failedBlocksMu.Unlock()
 }
 
 // detectGaps finds missing blocks in the database within a range

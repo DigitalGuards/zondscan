@@ -30,6 +30,7 @@ type SlotAssignmentClient struct {
 	client      *http.Client
 	interval    time.Duration
 	nextRequest time.Time
+	pubkeysMu   sync.RWMutex
 	pubkeys     map[string]string
 }
 
@@ -299,7 +300,9 @@ func (c *SlotAssignmentClient) legacyAssignments(ctx context.Context, epoch int6
 			return nil, errors.New("invalid assignment validator index")
 		}
 		id := strconv.FormatUint(index, 10)
+		c.pubkeysMu.RLock()
 		key, ok := c.pubkeys[id]
+		c.pubkeysMu.RUnlock()
 		if !ok {
 			var response struct {
 				Data struct {
@@ -320,10 +323,12 @@ func (c *SlotAssignmentClient) legacyAssignments(ctx context.Context, epoch int6
 			if err != nil {
 				return nil, err
 			}
+			c.pubkeysMu.Lock()
 			if len(c.pubkeys) >= 10000 {
 				clear(c.pubkeys)
 			}
 			c.pubkeys[id] = key
+			c.pubkeysMu.Unlock()
 		}
 		rows[i].Pubkey = key
 	}

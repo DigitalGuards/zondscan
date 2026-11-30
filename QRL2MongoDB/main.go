@@ -202,14 +202,13 @@ func main() {
 
 		w.Header().Set("Content-Type", "application/json")
 		payload := map[string]interface{}{
-			"endpoints":   rpc.Endpoints().AllURLs(),
-			"currentUrl":  rpc.Endpoints().CurrentURL(),
-			"primaryUrl":  rpc.Endpoints().PrimaryURL(),
-			"probeHeight": height,
+			"endpointCount": len(rpc.Endpoints().AllURLs()),
+			"probeHeight":   height,
 		}
 		if probeErr != nil {
+			configs.Logger.Warn("Health check RPC probe failed", zap.Error(probeErr))
 			payload["status"] = "degraded"
-			payload["error"] = probeErr.Error()
+			payload["error"] = "rpc probe failed"
 			w.WriteHeader(http.StatusServiceUnavailable)
 		} else {
 			payload["status"] = "ok"
