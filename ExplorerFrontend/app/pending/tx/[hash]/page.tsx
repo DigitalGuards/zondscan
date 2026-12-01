@@ -1,6 +1,6 @@
 import { SITE_NAME, pageTitle, CANONICAL_ORIGIN } from '../../../lib/site';
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { fetchPendingTransactionStatus } from '../../../lib/pendingTransaction';
 import { sharedMetadata } from '@/app/lib/seo/metaData';
 import { isTxHash } from '@/app/lib/helpers';
@@ -92,16 +92,9 @@ export default async function PendingTransactionPage({ params }: PageProps): Pro
     );
   }
 
-  // If transaction is dropped
-  if (status === 'dropped' || !transaction) {
-    return (
-      <ErrorCard title="Transaction Not Found">
-        This transaction is no longer in the mempool. It may have been dropped
-        or replaced. Please check if a transaction with a higher gas price was
-        submitted with the same nonce.
-      </ErrorCard>
-    );
-  }
+  // Unknown to the mempool and the index. The answer stays HTTP 404; the
+  // segment's not-found.tsx waits for the transaction to show up.
+  if (status === 'dropped' || !transaction) notFound();
 
   // Transaction is pending
   return <PendingTransactionView pendingTx={transaction} targetContract={targetContract} />;
