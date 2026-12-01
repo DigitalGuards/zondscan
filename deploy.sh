@@ -173,8 +173,8 @@ clone_repo() {
         git status
     else
         print_status "Cloning QRL Explorer repository..."
-        git clone https://github.com/DigitalGuards/zondscan.git || print_error "Failed to clone repository"
-        cd zondscan || print_error "Failed to enter project directory"
+        git clone https://github.com/DigitalGuards/shorscan.git || print_error "Failed to clone repository"
+        cd shorscan || print_error "Failed to enter project directory"
     fi
 
     export BASE_DIR=$(pwd)
@@ -292,7 +292,7 @@ EOL
 setup_nginx() {
     print_status "Setting up Nginx configuration..."
 
-    read -p "Enter your domain name (e.g., zondscan.com): " DOMAIN_NAME
+    read -p "Enter your domain name (e.g., shorscan.com): " DOMAIN_NAME
     read -p "Enter SSL certificate path (or press Enter to skip SSL setup): " SSL_CERT
 
     if [ -z "$SSL_CERT" ]; then

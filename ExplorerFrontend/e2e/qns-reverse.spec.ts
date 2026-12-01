@@ -16,7 +16,7 @@ for (const width of [390, 1440]) {
       await page.goto(`/address/${address}`);
 
       await expect(page).toHaveTitle(
-        'Address Q44444444...44444444...44444444 (alice.qrl) | ZondScan'
+        'Address Q44444444...44444444...44444444 (alice.qrl) | ShorScan'
       );
       await expect(page.locator('meta[name="description"]')).toHaveAttribute(
         'content',
@@ -68,7 +68,7 @@ for (const [digit, outcome] of [
 test('a name URL continues to display its name and resolved address', async ({ page }) => {
   await page.goto('/address/alice.qrl');
 
-  await expect(page).toHaveTitle('alice.qrl QNS Address | ZondScan');
+  await expect(page).toHaveTitle('alice.qrl QNS Address | ShorScan');
   await expect(page.locator('meta[name="description"]')).toHaveAttribute(
     'content',
     /QRL address resolved by QNS name alice.qrl/
@@ -95,7 +95,7 @@ test('identifies the requested address when its aggregate fails', async ({ page 
   const failedAddress = `Q${'8'.repeat(128)}`;
   await page.goto(`/address/${failedAddress}`);
 
-  await expect(page).toHaveTitle('Address Q88888888...88888888...88888888 (bob.qrl) | ZondScan');
+  await expect(page).toHaveTitle('Address Q88888888...88888888...88888888 (bob.qrl) | ShorScan');
   await expect(page.locator('#address-error-heading')).toHaveText('Address data unavailable');
   const failure = page.locator('section[aria-labelledby="address-error-heading"]');
   await expect(failure.locator('p').nth(0)).toHaveText(failedAddress);

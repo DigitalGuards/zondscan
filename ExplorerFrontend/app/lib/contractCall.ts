@@ -78,7 +78,7 @@ export function decodeContractRead(
 // human consumption. The Result object carries both `0,1,…` index keys
 // and any named keys, plus a `__length__`. We flatten to a stable shape,
 // and qNormaliseAbiValue (in app/lib/helpers.ts) maps any address-typed
-// value to the canonical Q prefix used by the rest of ZondScan.
+// value to the canonical Q prefix used by the rest of ShorScan.
 function formatDecoded(
   decoded: unknown,
   outputs: readonly { name: string; type: string }[]

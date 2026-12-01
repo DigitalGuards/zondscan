@@ -63,7 +63,7 @@ for (const theme of ['light', 'dark']) {
       await page.setViewportSize({ width, height: 1000 });
       await page.addInitScript((theme) => {
         localStorage.setItem(
-          'zondscan.preferences.v1',
+          'shorscan.preferences.v1',
           JSON.stringify({ theme }),
         );
       }, theme);

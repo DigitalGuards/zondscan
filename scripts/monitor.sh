@@ -187,7 +187,7 @@ else
         check_debounced "syncer-height-unavailable" 2 "fail" "**Syncer height query** returned no usable block number" ""
     fi
 
-    # --- One-shot sync completion: notify + restart zondscan ---
+    # --- One-shot sync completion: notify + restart ShorScan ---
     # Persist outside /tmp: a reboot wipes /tmp, and the node is already synced
     # post-reboot, so a /tmp-based flag would re-trigger this every time.
     # Deliberately does NOT touch MongoDB. A monitoring script should never
@@ -201,7 +201,7 @@ else
             pm2 restart synchroniser handler frontend >/dev/null 2>&1
             pm2 save >/dev/null 2>&1
             curl -s -H "Content-Type: application/json" \
-                -d "{\"content\":\"🎉 **Sync Complete** ($(hostname))\\nNode fully synced on chain ID 1337 (block $NODE_BLOCK).\\nZondscan restarted: syncer, handler, frontend.\"}" \
+                -d "{\"content\":\"🎉 **Sync Complete** ($(hostname))\\nNode fully synced on chain ID 1337 (block $NODE_BLOCK).\\nShorScan restarted: syncer, handler, frontend.\"}" \
                 "$WEBHOOK" >/dev/null
         fi
     fi
@@ -258,11 +258,11 @@ fi
 # -k because the origin cert is a Cloudflare Origin CA cert, which the system
 # trust store deliberately does not chain to.
 HTTP_CODE=$(curl -sk --max-time 8 -o /dev/null -w "%{http_code}" \
-    --resolve zondscan.com:443:127.0.0.1 https://zondscan.com/)
+    --resolve shorscan.com:443:127.0.0.1 https://shorscan.com/)
 if [ "$HTTP_CODE" = "200" ]; then
     check_debounced "nginx-tls" 2 "pass" "" "nginx TLS is serving again"
 else
-    check_debounced "nginx-tls" 2 "fail" "**nginx TLS** not serving zondscan.com on :443 (HTTP $HTTP_CODE)" ""
+    check_debounced "nginx-tls" 2 "fail" "**nginx TLS** not serving shorscan.com on :443 (HTTP $HTTP_CODE)" ""
 fi
 
 # --- Origin cert expiry ---

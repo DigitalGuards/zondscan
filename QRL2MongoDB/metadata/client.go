@@ -123,7 +123,7 @@ func (s *Service) fetchBody(ctx context.Context, resolvedURL string) ([]byte, er
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json,text/plain,*/*")
-	req.Header.Set("User-Agent", "zondscan-metadata-fetcher/3a")
+	req.Header.Set("User-Agent", "shorscan-metadata-fetcher/3a")
 
 	resp, err := s.httpClient.Do(req)
 	if err != nil {

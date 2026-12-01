@@ -480,7 +480,7 @@ function RateLimits(): JSX.Element {
 
 function LocalDevelopment(): JSX.Element {
   const cloneCommands =
-    'git clone https://github.com/DigitalGuards/zondscan.git\ncd zondscan\ndocker compose up -d';
+    'git clone https://github.com/DigitalGuards/shorscan.git\ncd shorscan\ndocker compose up -d';
   return (
     <section
       id="local-development"
@@ -495,12 +495,12 @@ function LocalDevelopment(): JSX.Element {
           The whole explorer stack is open source: the chain synchronizer, the REST API, and this
           frontend live in one repository at{' '}
           <a
-            href="https://github.com/DigitalGuards/zondscan"
+            href="https://github.com/DigitalGuards/shorscan"
             target="_blank"
             rel="noopener noreferrer"
             className="link-accent"
           >
-            github.com/DigitalGuards/zondscan
+            github.com/DigitalGuards/shorscan
           </a>
           . Docker Compose starts every service: the frontend serves on port 3000 and the API on
           port 8082.

@@ -1,6 +1,6 @@
-# ZondScan Backend API Documentation
+# ShorScan Backend API Documentation
 
-Comprehensive documentation for the ZondScan backend API server -- a Go + Gin REST API that serves blockchain data for the QRL Zond network explorer at zondscan.com.
+Comprehensive documentation for the ShorScan backend API server -- a Go + Gin REST API that serves blockchain data for the QRL 2.0 network explorer at shorscan.com.
 
 ## Table of Contents
 
@@ -1234,14 +1234,14 @@ The server starts on `HTTP_PORT` (default `:8080`) in development mode.
 
 ```bash
 # Build image
-docker build -t zondscan-backend .
+docker build -t shorscan-backend .
 
 # Run container
 docker run -d \
   -p 8080:8080 \
   -e 'MONGOURI=mongodb://host.docker.internal:27017/qrldata-z?replicaSet=rs0' \
   -e NODE_URL=http://host.docker.internal:8545 \
-  zondscan-backend
+  shorscan-backend
 ```
 
 The Dockerfile uses a multi-stage build:

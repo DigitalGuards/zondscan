@@ -26,8 +26,8 @@ async function renderPages(env: SiteEnv) {
 }
 
 describe('old deep links', () => {
-  it('keep the brand-slug ids and add invisible zondscan aliases in a ShorScan build', async () => {
-    const out = await renderPages({ NEXT_PUBLIC_SITE_NAME: 'ShorScan' });
+  it('keep the brand-slug ids and add invisible zondscan aliases in the default ShorScan build', async () => {
+    const out = await renderPages({});
     expect(out.faq).toContain('id="what-is-shorscan"');
     expect(out.faq).toMatch(/<span id="what-is-zondscan" aria-hidden="true" class="absolute[^"]*"><\/span>/);
     expect(out.faq).toContain('id="who-builds-zondscan"');
@@ -35,8 +35,8 @@ describe('old deep links', () => {
     expect(out.guide).toMatch(/<span id="verify-on-zondscan" aria-hidden="true" class="absolute[^"]*"><\/span>/);
   });
 
-  it('add nothing in the default build', async () => {
-    const out = await renderPages({});
+  it('add nothing in an explicit ZondScan build', async () => {
+    const out = await renderPages({ NEXT_PUBLIC_SITE_NAME: 'ZondScan' });
     expect(out.faq).toContain('id="what-is-zondscan"');
     expect(out.guide).toContain('id="verify-on-zondscan"');
     expect(out.faq.match(/id="what-is-zondscan"/g)).toHaveLength(1);
@@ -62,21 +62,22 @@ describe('brandSlug', () => {
   });
 });
 
-describe('OpenAPI chain tag', () => {
+describe('OpenAPI description', () => {
   async function description(name: string, origin: string): Promise<string> {
     const { renderOpenApiSpec } = await import('./openapi');
     return renderOpenApiSpec({ origin, name }).info.description ?? '';
   }
 
-  it('drops "(Zond)" for ShorScan', async () => {
+  it('uses ShorScan and QRL 2.0 in the default build', async () => {
     const text = await description('ShorScan', 'https://shorscan.com');
-    expect(text).toContain('the QRL 2.0 public testnet');
+    expect(text).toContain('ShorScan is the block explorer for the QRL 2.0 public testnet');
     expect(text).not.toMatch(/zond/i);
   });
 
-  it('keeps "(Zond)" for a ZondScan-named build on another origin', async () => {
-    const text = await description('ZondScan', 'https://explorer.example');
-    expect(text).toContain('QRL 2.0 (Zond) public testnet');
+  it('substitutes an alternate site name cleanly', async () => {
+    const text = await description('TestScan', 'https://explorer.example');
+    expect(text).toContain('TestScan is the block explorer for the QRL 2.0 public testnet');
+    expect(text).not.toMatch(/shorscan/i);
   });
 });
 
@@ -88,15 +89,17 @@ describe('keywords meta tag', () => {
     });
   }
 
-  it('lists no extra chain keyword for ShorScan', async () => {
-    const text = await keywords({ NEXT_PUBLIC_SITE_NAME: 'ShorScan' });
+  it('lists no extra chain keyword in the default ShorScan build', async () => {
+    const text = await keywords({});
     expect(text).toBe(
       'QRL, QRL 2.0, Quantum Resistant Ledger, blockchain explorer, post-quantum cryptography, Proof of Stake, Web3, EVM, quantum resistant, cryptocurrency, smart contracts, validators, transactions, blocks',
     );
     expect(text).not.toMatch(/shorscan|zond/i);
   });
 
-  it('keeps Zond in the default list', async () => {
-    expect(await keywords({})).toContain('Quantum Resistant Ledger, Zond, blockchain explorer');
+  it('keeps Zond in an explicit ZondScan override', async () => {
+    expect(await keywords({ NEXT_PUBLIC_SITE_NAME: 'ZondScan' })).toContain(
+      'Quantum Resistant Ledger, Zond, blockchain explorer',
+    );
   });
 });

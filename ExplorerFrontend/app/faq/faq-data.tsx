@@ -283,12 +283,12 @@ export const faqs: FaqItem[] = [
         Netherlands. The explorer is completely open source and its code is
         available on GitHub at{' '}
         <a
-          href="https://github.com/DigitalGuards/zondscan"
+          href="https://github.com/DigitalGuards/shorscan"
           target="_blank"
           rel="noopener noreferrer"
           className={LINK}
         >
-          github.com/DigitalGuards/zondscan
+          github.com/DigitalGuards/shorscan
         </a>
         . You can learn more about DigitalGuards at{' '}
         <a
@@ -303,7 +303,7 @@ export const faqs: FaqItem[] = [
       </>
     ),
     aText:
-      `${SITE_NAME} was created by DigitalGuards, a company based in the Netherlands. The explorer is completely open source and its code is available on GitHub at github.com/DigitalGuards/zondscan. You can learn more about DigitalGuards at digitalguards.nl.`,
+      `${SITE_NAME} was created by DigitalGuards, a company based in the Netherlands. The explorer is completely open source and its code is available on GitHub at github.com/DigitalGuards/shorscan. You can learn more about DigitalGuards at digitalguards.nl.`,
   },
   {
     id: 'support',
@@ -330,7 +330,7 @@ export const faqs: FaqItem[] = [
         for real time discussion and support. Bug reports and feature requests
         are welcome as issues on the{' '}
         <a
-          href="https://github.com/DigitalGuards/zondscan"
+          href="https://github.com/DigitalGuards/shorscan"
           target="_blank"
           rel="noopener noreferrer"
           className={LINK}

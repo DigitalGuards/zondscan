@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const key = 'zondscan.preferences.v1';
+const key = 'shorscan.preferences.v1';
 const hash = `0x${'0'.repeat(63)}1`;
 const address = `Q${'a'.repeat(128)}`;
 const errors = new WeakMap<Page, string[]>();
@@ -171,7 +171,7 @@ test('mobile navigation expands inline, closes on route selection, and stays wit
       const navigation = page.getByRole('navigation', { name: 'Mobile navigation' });
       await expect(navigation).toBeVisible();
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'ZondScan home' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'ShorScan home' })).toBeVisible();
       expect(
         await page.locator('#main-content').evaluate((el) => el.getBoundingClientRect().top)
       ).toBeGreaterThanOrEqual(
@@ -221,7 +221,7 @@ test('blocked or malformed storage keeps the controls usable', async ({ page }) 
   await expect(
     page.getByRole('status').filter({ hasText: 'Browser storage is unavailable' })
   ).toBeVisible();
-  await page.getByRole('link', { name: 'ZondScan home' }).click();
+  await page.getByRole('link', { name: 'ShorScan home' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 

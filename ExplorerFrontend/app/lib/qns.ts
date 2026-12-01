@@ -3,7 +3,7 @@ export const QNS_MAX_NAME_BYTES = 255;
 const QNS_LABEL_PATTERN = /^[a-z0-9-]+$/;
 
 /**
- * Apply the conservative ASCII QNS profile used by the QNS SDK and ZondScan
+ * Apply the conservative ASCII QNS profile used by the QNS SDK and ShorScan
  * backend. Only names below .qrl are accepted for explorer resolution.
  */
 export function normalizeQnsName(name: string): string | null {

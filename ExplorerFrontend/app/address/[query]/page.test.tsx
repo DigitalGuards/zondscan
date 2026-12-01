@@ -9,7 +9,7 @@ describe('QNS address route presentation', () => {
   it('keeps the normalized .qrl route as the canonical URL', () => {
     const metadata = generateAddressPageMetadata('MoscowChill.QRL');
 
-    expect(metadata.title).toBe('moscowchill.qrl QNS Address | ZondScan');
+    expect(metadata.title).toBe('moscowchill.qrl QNS Address | ShorScan');
     expect(metadata.description).toContain('QRL address resolved by QNS name moscowchill.qrl');
     expect(metadata.alternates?.canonical).toMatch(/\/address\/moscowchill\.qrl$/);
   });
@@ -17,7 +17,7 @@ describe('QNS address route presentation', () => {
   it('keeps the full address route while compacting direct-address metadata', () => {
     const metadata = generateAddressPageMetadata(address);
 
-    expect(metadata.title).toBe('Address Q01234567...45670123...01234567 | ZondScan');
+    expect(metadata.title).toBe('Address Q01234567...45670123...01234567 | ShorScan');
     expect(metadata.description).toContain('Q01234567...45670123...01234567');
     expect(metadata.alternates?.canonical).toContain(`/address/${address}`);
   });
@@ -27,7 +27,7 @@ describe('QNS address route presentation', () => {
     const metadata = generateAddressPageMetadata(address, 'moscowchill.qrl');
 
     expect(metadata.title).toBe(
-      'Address Q01234567...45670123...01234567 (moscowchill.qrl) | ZondScan'
+      'Address Q01234567...45670123...01234567 (moscowchill.qrl) | ShorScan'
     );
     expect(metadata.description).toContain(
       'QRL address with the verified QNS primary name moscowchill.qrl'

@@ -1,11 +1,11 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "ZondScan Public API",
+    "title": "ShorScan Public API",
     "version": "1.1.0",
-    "description": "ZondScan is the block explorer for the QRL 2.0 (Zond) public testnet. This API is free to use: no API key, no signup. On-chain data reflects the QRL 2.0 testnet, and testnet coins have no monetary value. The market order-book endpoint serves public QRL/USDT spot data from MEXC.\n\nCORS: GET endpoints respond with Access-Control-Allow-Origin: * and can be called directly from any web page. POST endpoints allow cross-origin browser access only from the explorer's own origins and from browser-extension origins, so browser apps hosted elsewhere should treat POST endpoints as server-side calls.\n\nPagination: list endpoints take page and limit query parameters, and limit is capped at 100 items. Most list endpoints number pages from 1; the contract and token list endpoints number pages from 0. Each operation documents its own defaults.\n\nNumeric encoding: on-chain quantities (block fields, gas values, raw transaction values) are 0x-prefixed hexadecimal strings. Indexed aggregates are decimal strings or JSON numbers. Coin amounts are denominated in Quanta (1 Quanta = 10^9 Shor = 10^18 Planck); fields carrying exact amounts use decimal strings.\n\nCaching and limits: hot endpoints are cached server side for 3 to 30 seconds, noted per operation. The four POST contract endpoints carry per-IP rate limits and return 429 with body {\"error\": \"rate limit exceeded\"} when exhausted."
+    "description": "ShorScan is the block explorer for the QRL 2.0 public testnet. This API is free to use: no API key, no signup. On-chain data reflects the QRL 2.0 testnet, and testnet coins have no monetary value. The market order-book endpoint serves public QRL/USDT spot data from MEXC.\n\nCORS: GET endpoints respond with Access-Control-Allow-Origin: * and can be called directly from any web page. POST endpoints allow cross-origin browser access only from the explorer's own origins and from browser-extension origins, so browser apps hosted elsewhere should treat POST endpoints as server-side calls.\n\nPagination: list endpoints take page and limit query parameters, and limit is capped at 100 items. Most list endpoints number pages from 1; the contract and token list endpoints number pages from 0. Each operation documents its own defaults.\n\nNumeric encoding: on-chain quantities (block fields, gas values, raw transaction values) are 0x-prefixed hexadecimal strings. Indexed aggregates are decimal strings or JSON numbers. Coin amounts are denominated in Quanta (1 Quanta = 10^9 Shor = 10^18 Planck); fields carrying exact amounts use decimal strings.\n\nCaching and limits: hot endpoints are cached server side for 3 to 30 seconds, noted per operation. The four POST contract endpoints carry per-IP rate limits and return 429 with body {\"error\": \"rate limit exceeded\"} when exhausted."
   },
-  "servers": [{ "url": "https://zondscan.com" }],
+  "servers": [{ "url": "https://shorscan.com" }],
   "tags": [
     { "name": "Status", "description": "Service health." },
     { "name": "Overview & Market", "description": "Network overview and QRL market data." },
@@ -368,7 +368,7 @@
             "description": "MEXC returned an invalid response or could not be reached within the request budget.",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before ZondScan will attempt another MEXC fetch.",
+                "description": "Seconds before ShorScan will attempt another MEXC fetch.",
                 "schema": { "type": "integer", "const": 3 }
               }
             },
@@ -388,7 +388,7 @@
         "tags": ["Overview & Market"],
         "operationId": "getMarketFundFlow",
         "summary": "Collected fund flow by trade size",
-        "description": "Aggregates retained venue executions into taker buy and sell volume by trade size and a net buy volume series. Net buy volume is buy quantity minus sell quantity in QRL; deposits and withdrawals are excluded. The 7d window uses 6-hour intervals and the 30d window uses daily intervals. The daily series spans 7 or 30 UTC days for those windows, and five UTC days for shorter windows, including the current partial day. Size bands are ZondScan's own classification by quote notional. History is limited to recorded executions with 45-day retention; no historical backfill is performed. Coverage timestamps describe retained history and do not establish uninterrupted collection. Results are cached for 30 seconds per venue and window.",
+        "description": "Aggregates retained venue executions into taker buy and sell volume by trade size and a net buy volume series. Net buy volume is buy quantity minus sell quantity in QRL; deposits and withdrawals are excluded. The 7d window uses 6-hour intervals and the 30d window uses daily intervals. The daily series spans 7 or 30 UTC days for those windows, and five UTC days for shorter windows, including the current partial day. Size bands are ShorScan's own classification by quote notional. History is limited to recorded executions with 45-day retention; no historical backfill is performed. Coverage timestamps describe retained history and do not establish uninterrupted collection. Results are cached for 30 seconds per venue and window.",
         "parameters": [
           {
             "name": "venue",
@@ -2784,7 +2784,7 @@
           "302": {
             "description": "Redirect to the resolved detail page, or to the homepage when the query cannot be resolved.",
             "headers": {
-              "Location": { "description": "Absolute URL of the matching page on https://zondscan.com.", "schema": { "type": "string" } }
+              "Location": { "description": "Absolute URL of the matching page on https://shorscan.com.", "schema": { "type": "string" } }
             }
           }
         }
@@ -3532,7 +3532,7 @@
       },
       "MarketSizeBands": {
         "type": "object",
-        "description": "ZondScan's own trade-size thresholds in quote notional, reported so clients can label bands with real numbers.",
+        "description": "ShorScan's own trade-size thresholds in quote notional, reported so clients can label bands with real numbers.",
         "properties": {
           "mediumFrom": { "type": "number", "description": "Inclusive floor of the medium band." },
           "largeFrom": { "type": "number", "description": "Inclusive floor of the large band." },

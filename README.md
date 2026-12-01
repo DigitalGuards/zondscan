@@ -10,7 +10,7 @@ The project consists of three main components:
    - Modern UI with TypeScript support
    - Real-time data updates
    - Responsive design for all devices
-   - Hosts a live [QRL Connect](https://github.com/DigitalGuards/myqrlwallet-connect) demo dApp at [`/dapp-example`](https://zondscan.com/dapp-example), baked in at build time from the connect repo (see [`ExplorerFrontend/scripts/README.md`](ExplorerFrontend/scripts/README.md))
+   - Hosts a live [QRL Connect](https://github.com/DigitalGuards/myqrlwallet-connect) demo dApp at [`/dapp-example`](https://shorscan.com/dapp-example), baked in at build time from the connect repo (see [`ExplorerFrontend/scripts/README.md`](ExplorerFrontend/scripts/README.md))
 
 2. **backendAPI**: Golang-based API server
    - RESTful API endpoints
@@ -27,7 +27,7 @@ Plus a QRL node (can be either external or local).
 Note: These instructions are only for the explorer related components. Are you trying to get your Zond up and running? Visit https://test-zond.theqrl.org/linux.html
 
 ```
-git clone https://github.com/DigitalGuards/zondscan.git
+git clone https://github.com/DigitalGuards/shorscan.git
 ```
 
 #### Requirements
@@ -41,13 +41,13 @@ The easiest way to set up the QRL Explorer is by using the provided deployment s
 
 #### Windows (using Git Bash):
 ```bash
-cd zondscan
+cd shorscan
 ./deploy-windowsgitbash.sh
 ```
 
 #### Linux/macOS:
 ```bash
-cd zondscan
+cd shorscan
 ./deploy.sh
 ```
 
@@ -69,7 +69,7 @@ If you prefer to set up components individually, follow the instructions below:
 Navigate to the frontend directory:
 
 ```
-cd zondscan/ExplorerFrontend
+cd shorscan/ExplorerFrontend
 ```
 
 Create the environment files:
@@ -83,8 +83,8 @@ touch .env
 | ------ | ------ |
 | DATABASE_URL | mongodb://localhost:27017/qrldata-z?readPreference=primary |
 | DOMAIN_NAME | Runtime server value used by existing server code. The public site identity ignores it. |
-| NEXT_PUBLIC_DOMAIN_NAME | Public origin of the site (https://your_domain_name.io). Fixed at build time and used for canonical URLs, Open Graph, sitemap, robots and security.txt. Invalid values fall back to https://zondscan.com. |
-| NEXT_PUBLIC_SITE_NAME | Brand name shown in titles, header, footer, manifest and structured data. Defaults to `ZondScan`. |
+| NEXT_PUBLIC_DOMAIN_NAME | Public origin of the site (https://your_domain_name.io). Fixed at build time and used for canonical URLs, Open Graph, sitemap, robots and security.txt. Invalid values fall back to https://shorscan.com. |
+| NEXT_PUBLIC_SITE_NAME | Brand name shown in titles, header, footer, manifest and structured data. Defaults to `ShorScan`. |
 | NEXT_PUBLIC_CANONICAL_ORIGIN | Optional, fixed at build time. An https origin that `<link rel="canonical">` and `og:url` point at, for the period when another domain also serves this site. Set it only once that domain serves the site: a canonical that redirects back is a loop. Sitemap, robots and structured data keep the site's own origin. Invalid or non-https values are ignored. |
 | HANDLER_URL | http://127.0.0.1:8080 (local server) OR http://backend:8080 (container network) |
 | NEXT_PUBLIC_HANDLER_URL | /api (same-origin browser proxy) |
@@ -164,8 +164,8 @@ The fastest way to run all services locally:
 
 ```bash
 # Clone and navigate to the project
-git clone https://github.com/DigitalGuards/zondscan.git
-cd zondscan
+git clone https://github.com/DigitalGuards/shorscan.git
+cd shorscan
 
 # Start all services
 docker compose up -d
