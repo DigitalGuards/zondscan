@@ -57,7 +57,7 @@ export default function GlobalError({
             The application hit an unexpected error in its layout. You can try reloading, or go to
             the home page.
           </p>
-          {error?.digest ? (
+          {error.digest ? (
             <p
               style={{
                 color: '#667085',

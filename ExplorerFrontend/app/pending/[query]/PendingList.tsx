@@ -10,7 +10,9 @@ import config from '../../../config';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { isArray } from '../../lib/guards';
 import { formatAmount, NATIVE_UNIT, truncateHash } from '../../lib/helpers';
+import { parsePendingTransactionsPage } from '../../lib/listResponses';
 import type { PendingTransaction } from '@/app/types';
 import Badge from '../../components/Badge';
 import Pagination from '../../components/Pagination';
@@ -26,16 +28,16 @@ interface PaginatedResponse {
 const ITEMS_PER_PAGE = 10;
 
 const fetchPendingTransactions = async (page: number): Promise<PaginatedResponse> => {
-  const response = await axios.get<PaginatedResponse>(`${config.handlerUrl}/pending-transactions`, {
+  const response = await axios.get<unknown>(`${config.handlerUrl}/pending-transactions`, {
     params: { page, limit: ITEMS_PER_PAGE },
   });
-  return response.data;
+  return parsePendingTransactionsPage(response.data, page, ITEMS_PER_PAGE);
 };
 
 function flattenTransactions(data: PaginatedResponse | undefined): PendingTransaction[] {
   const transactions: PendingTransaction[] = [];
   try {
-    if (Array.isArray(data?.transactions)) {
+    if (isArray(data?.transactions)) {
       transactions.push(...data.transactions);
     }
   } catch (err) {
@@ -64,7 +66,7 @@ export default function PendingList({ initialData, currentPage }: PendingListPro
   const handleRefresh = async (): Promise<void> => {
     setIsRefreshing(true);
     await refetch();
-    setTimeout(() => setIsRefreshing(false), 500);
+    setTimeout(() => { setIsRefreshing(false); }, 500);
   };
 
   if (isError) {
@@ -85,7 +87,7 @@ export default function PendingList({ initialData, currentPage }: PendingListPro
 
   const transactions = flattenTransactions(data);
   const totalPages =
-    data?.totalPages ?? Math.max(1, Math.ceil((data?.total ?? 0) / ITEMS_PER_PAGE));
+    data.totalPages ?? Math.max(1, Math.ceil((data.total ?? 0) / ITEMS_PER_PAGE));
 
   const statusVariant = (status: string): 'warning' | 'error' | 'success' => {
     if (status === 'dropped') return 'error';
@@ -100,7 +102,9 @@ export default function PendingList({ initialData, currentPage }: PendingListPro
           <InterfaceText text="Pending Transactions" />
         </h1>
         <button
-          onClick={handleRefresh}
+          onClick={() => {
+            void handleRefresh();
+          }}
           disabled={isRefreshing || isFetching}
           className="flex items-center gap-2 px-4 py-2 text-sm rounded-lg bg-surface text-text-secondary border border-border
                      hover:border-accent disabled:opacity-50 transition-colors"
@@ -204,8 +208,8 @@ export default function PendingList({ initialData, currentPage }: PendingListPro
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}
-              onPrevious={() => router.push(`/pending/${Math.max(currentPage - 1, 1)}`)}
-              onNext={() => router.push(`/pending/${Math.min(currentPage + 1, totalPages)}`)}
+              onPrevious={() => { router.push(`/pending/${Math.max(currentPage - 1, 1)}`); }}
+              onNext={() => { router.push(`/pending/${Math.min(currentPage + 1, totalPages)}`); }}
             />
           )}
         </>

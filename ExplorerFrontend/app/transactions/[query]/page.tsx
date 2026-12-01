@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import TransactionsClient from './transactions-client';
 import type { TransactionsResponse } from '@/app/types';
+import { parseTransactionsResponse } from '../../lib/listResponses';
 import config from '../../../config';
 import { sharedMetadata } from '../../lib/seo/metaData';
 
@@ -33,8 +34,8 @@ async function getTransactions(page: string): Promise<TransactionsResponse> {
       throw new Error(`HTTP error! status: ${response.status}`);
     }
 
-    const data = await response.json();
-    return data;
+    const data: unknown = await response.json();
+    return parseTransactionsResponse(data);
   } catch (error) {
     console.error('Error fetching transactions:', error);
     throw error;

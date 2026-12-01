@@ -24,7 +24,7 @@ describe('QRCodeModal address payloads', () => {
   });
 
   it('passes the complete canonical address to the clipboard writer', async () => {
-    const writeText = jest.fn(async (_value: string) => undefined);
+    const writeText = jest.fn((_value: string) => Promise.resolve(undefined));
 
     await copyQrlAddress(CHECKSUMMED_ADDRESS, { writeText });
 

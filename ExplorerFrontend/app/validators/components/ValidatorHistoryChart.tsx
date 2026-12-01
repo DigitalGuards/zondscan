@@ -49,7 +49,7 @@ const getStaked = (d: HistoryRecord) => {
   return Number(val / BigInt(10 ** 9));
 };
 
-const bisectDate = bisector<HistoryRecord, Date>((d) => getDate(d)).left;
+const dateBisector = bisector<HistoryRecord, Date>((d) => getDate(d));
 
 export default function ValidatorHistoryChart({
   data,
@@ -94,11 +94,11 @@ export default function ValidatorHistoryChart({
   ) => {
     const { x } = localPoint(event) || { x: 0 };
     const x0 = xScale.invert(x - margin.left);
-    const index = bisectDate(sortedData, x0, 1);
+    const index = dateBisector.left(sortedData, x0, 1);
     const d0 = sortedData[index - 1];
-    const d1 = sortedData[index];
     let d = d0;
-    if (d1 && getDate(d1)) {
+    if (index < sortedData.length) {
+      const d1 = sortedData[index];
       d = x0.valueOf() - getDate(d0).valueOf() > getDate(d1).valueOf() - x0.valueOf() ? d1 : d0;
     }
     showTooltip({
@@ -145,16 +145,16 @@ export default function ValidatorHistoryChart({
           <GridRows scale={yScale} width={innerWidth} stroke={gridColor} numTicks={5} />
           <AreaClosed
             data={sortedData}
-            x={(d) => xScale(getDate(d)) ?? 0}
-            y={(d) => yScale(getValue(d)) ?? 0}
+            x={(d) => xScale(getDate(d))}
+            y={(d) => yScale(getValue(d))}
             yScale={yScale}
             fill={`url(#area-gradient-${type})`}
             curve={curveMonotoneX}
           />
           <LinePath
             data={sortedData}
-            x={(d) => xScale(getDate(d)) ?? 0}
-            y={(d) => yScale(getValue(d)) ?? 0}
+            x={(d) => xScale(getDate(d))}
+            y={(d) => yScale(getValue(d))}
             stroke={accentColor}
             strokeWidth={2}
             curve={curveMonotoneX}

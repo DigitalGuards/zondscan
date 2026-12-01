@@ -75,6 +75,57 @@ interface HistoryRecord {
   totalStaked: string;
 }
 
+function isEpochInfo(value: unknown): value is EpochInfo {
+  return (
+    isRecord(value) &&
+    typeof value.headEpoch === 'string' &&
+    typeof value.headSlot === 'string' &&
+    typeof value.finalizedEpoch === 'string' &&
+    typeof value.justifiedEpoch === 'string' &&
+    typeof value.slotInEpoch === 'number' &&
+    typeof value.timeToNextEpoch === 'number' &&
+    typeof value.updatedAt === 'number'
+  );
+}
+
+function isValidatorStats(value: unknown): value is ValidatorStats {
+  return (
+    isRecord(value) &&
+    typeof value.totalValidators === 'number' &&
+    typeof value.activeCount === 'number' &&
+    typeof value.pendingCount === 'number' &&
+    typeof value.exitedCount === 'number' &&
+    typeof value.slashedCount === 'number' &&
+    typeof value.totalStaked === 'string' &&
+    typeof value.currentEpoch === 'string'
+  );
+}
+
+function parseHistoryRecords(value: unknown): HistoryRecord[] {
+  if (!isRecord(value) || !isArray(value.history)) return [];
+  const rows: HistoryRecord[] = [];
+  for (const item of value.history) {
+    if (
+      !isRecord(item) ||
+      typeof item.epoch !== 'string' ||
+      typeof item.timestamp !== 'number' ||
+      typeof item.validatorsCount !== 'number' ||
+      typeof item.activeCount !== 'number' ||
+      typeof item.totalStaked !== 'string'
+    ) {
+      continue;
+    }
+    rows.push({
+      epoch: item.epoch,
+      timestamp: item.timestamp,
+      validatorsCount: item.validatorsCount,
+      activeCount: item.activeCount,
+      totalStaked: item.totalStaked,
+    });
+  }
+  return rows;
+}
+
 // Custom hook for responsive chart dimensions matching page-content (max-w-screen-2xl).
 function useViewport() {
   const [viewport, setViewport] = useState({
@@ -103,7 +154,7 @@ function useViewport() {
 
     updateViewport();
     window.addEventListener('resize', updateViewport);
-    return () => window.removeEventListener('resize', updateViewport);
+    return () => { window.removeEventListener('resize', updateViewport); };
   }, []);
 
   return viewport;
@@ -124,22 +175,24 @@ export default function ValidatorsWrapper(): JSX.Element {
     try {
       // Fetch all data in parallel
       const [validatorsRes, epochRes, statsRes, historyRes] = await Promise.all([
-        axios.get<unknown>(`${config.handlerUrl}/validators`).catch((err) => {
+        axios.get<unknown>(`${config.handlerUrl}/validators`).catch((err: unknown) => {
           console.error('Failed to fetch validators:', err);
           return { data: { validators: [] } };
         }),
-        axios.get(`${config.handlerUrl}/epoch`).catch((err) => {
+        axios.get<unknown>(`${config.handlerUrl}/epoch`).catch((err: unknown) => {
           console.error('Failed to fetch epoch:', err);
           return { data: null };
         }),
-        axios.get(`${config.handlerUrl}/validators/stats`).catch((err) => {
+        axios.get<unknown>(`${config.handlerUrl}/validators/stats`).catch((err: unknown) => {
           console.error('Failed to fetch validator stats:', err);
           return { data: null };
         }),
-        axios.get(`${config.handlerUrl}/validators/history?limit=100`).catch((err) => {
-          console.error('Failed to fetch validator history:', err);
-          return { data: { history: [] } };
-        }),
+        axios
+          .get<unknown>(`${config.handlerUrl}/validators/history?limit=100`)
+          .catch((err: unknown) => {
+            console.error('Failed to fetch validator history:', err);
+            return { data: { history: [] } };
+          }),
       ]);
 
       // The API's `address` field carries the validator's raw ML-DSA-87
@@ -160,9 +213,9 @@ export default function ValidatorsWrapper(): JSX.Element {
       }));
 
       setValidators(processedValidators);
-      setEpochInfo(epochRes.data);
-      setStats(statsRes.data);
-      setHistory(historyRes.data?.history || []);
+      setEpochInfo(isEpochInfo(epochRes.data) ? epochRes.data : null);
+      setStats(isValidatorStats(statsRes.data) ? statsRes.data : null);
+      setHistory(parseHistoryRecords(historyRes.data));
       setError(null);
     } catch (err) {
       console.error('Error fetching validator data:', err);
@@ -175,8 +228,12 @@ export default function ValidatorsWrapper(): JSX.Element {
   useEffect(() => {
     // Defer the initial call so its inner setState() lands outside the
     // synchronous effect body (set-state-in-effect rule).
-    const initial = setTimeout(fetchData, 0);
-    const interval = setInterval(fetchData, 60000);
+    const initial = setTimeout(() => {
+      void fetchData();
+    }, 0);
+    const interval = setInterval(() => {
+      void fetchData();
+    }, 60000);
     return () => {
       clearTimeout(initial);
       clearInterval(interval);
@@ -190,7 +247,9 @@ export default function ValidatorsWrapper(): JSX.Element {
           <h2 className="text-xl font-semibold text-error mb-2">Error</h2>
           <p className="text-text-secondary">{error}</p>
           <button
-            onClick={fetchData}
+            onClick={() => {
+              void fetchData();
+            }}
             className="mt-4 px-4 py-2 bg-surface-2 border border-border rounded-lg text-text-secondary hover:border-accent"
           >
             Retry

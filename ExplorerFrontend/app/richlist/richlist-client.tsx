@@ -42,7 +42,7 @@ interface RichlistProps {
 
 export default function RichlistClient({ richlist }: RichlistProps): JSX.Element {
 
-  const safeRichlist = (richlist || []).map((item) => ({
+  const safeRichlist = richlist.map((item) => ({
     ...item,
     id: canonicalizeQrlAddress(item.id) ?? item.id,
   }));

@@ -190,7 +190,7 @@ export async function loadHomeData(
       const txs = body.response
         .filter(isTxResult)
         .filter((tx) => {
-          if (!tx?.TxHash || seen.has(tx.TxHash)) return false;
+          if (!tx.TxHash || seen.has(tx.TxHash)) return false;
           seen.add(tx.TxHash);
           return true;
         })

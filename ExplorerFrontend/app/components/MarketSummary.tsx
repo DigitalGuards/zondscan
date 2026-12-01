@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { BoltIcon } from '@heroicons/react/24/outline';
 import config from '../../config';
+import { isRecord } from '../lib/guards';
 import { formatPlanckAdaptive } from '../lib/helpers';
 import { useDisplayCurrency } from './useDisplayCurrency';
 
-async function getSummary(path: string) {
+async function getSummary(path: string): Promise<unknown> {
   const response = await fetch(`${config.handlerUrl}${path}`);
   if (!response.ok) throw new Error('Summary unavailable');
   return response.json();
@@ -18,7 +19,14 @@ export default function MarketSummary() {
   const fiat = useDisplayCurrency();
   const overview = useQuery<{ currentPrice?: number; priceChange24h?: number }>({
     queryKey: ['header-overview'],
-    queryFn: () => getSummary('/overview'),
+    queryFn: async () => {
+      const raw = await getSummary('/overview');
+      if (!isRecord(raw)) return {};
+      return {
+        currentPrice: typeof raw.currentPrice === 'number' ? raw.currentPrice : undefined,
+        priceChange24h: typeof raw.priceChange24h === 'number' ? raw.priceChange24h : undefined,
+      };
+    },
     enabled: Boolean(config.handlerUrl),
     staleTime: 30_000,
     refetchInterval: 30_000,
@@ -27,7 +35,13 @@ export default function MarketSummary() {
   });
   const gas = useQuery<{ avgGasPriceHex?: string }>({
     queryKey: ['header-gas'],
-    queryFn: () => getSummary('/gas/summary'),
+    queryFn: async () => {
+      const raw = await getSummary('/gas/summary');
+      if (!isRecord(raw)) return {};
+      return {
+        avgGasPriceHex: typeof raw.avgGasPriceHex === 'string' ? raw.avgGasPriceHex : undefined,
+      };
+    },
     enabled: Boolean(config.handlerUrl),
     staleTime: 30_000,
     refetchInterval: 30_000,

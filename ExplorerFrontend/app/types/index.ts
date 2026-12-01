@@ -20,6 +20,7 @@ export {
 // Block types
 export {
   type Block,
+  type BlockActivity,
   type BlocksResponse,
 } from './block';
 

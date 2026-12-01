@@ -88,6 +88,7 @@ describe("classifyStoredVerification", () => {
       verificationArtifactDigest: _artifactDigest,
       ...withoutArtifactDigest
     } = STORED_VERIFICATION_V2_FIXTURE;
+    void _artifactDigest;
 
     expect(
       classifyStoredVerification({
@@ -119,6 +120,7 @@ describe("classifyStoredVerification", () => {
   it("rejects modern trust fields when the record marker is absent", () => {
     const { verificationRecordSchema: _schema, ...unmarked } =
       STORED_VERIFICATION_V2_FIXTURE;
+    void _schema;
     expect(classifyStoredVerification(unmarked)).toBe("invalid-recorded");
   });
 

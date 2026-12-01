@@ -2,8 +2,8 @@
  * Block data structure
  */
 export interface Block {
-  number: number;
-  timestamp: number;
+  number: number | string;
+  timestamp: number | string;
   hash: string;
   parentHash: string;
   gasLimit: string;

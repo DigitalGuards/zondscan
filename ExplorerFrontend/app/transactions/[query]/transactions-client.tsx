@@ -3,6 +3,7 @@
 import React from 'react';
 import TransactionsList from './TransactionsList';
 import type { Transaction } from '@/app/types';
+import { parseTransactionsResponse } from '../../lib/listResponses';
 import config from '../../../config';
 
 interface TransactionsResponse {
@@ -48,8 +49,8 @@ export default function TransactionsClient({ initialData, pageNumber }: Transact
         throw new Error(`HTTP error! status: ${response.status}`);
       }
 
-      const newData = await response.json();
-      setData(newData);
+      const newData: unknown = await response.json();
+      setData(parseTransactionsResponse(newData));
       setError(null);
     } catch (err) {
       console.error('Error refetching transactions:', err);
@@ -68,7 +69,9 @@ export default function TransactionsClient({ initialData, pageNumber }: Transact
           <p className="text-sm">{error}</p>
         </div>
         <button
-          onClick={refetchData}
+          onClick={() => {
+            void refetchData();
+          }}
           className="mt-4 px-4 py-2 bg-accent text-background rounded-lg hover:bg-accent-hover transition-colors"
         >
           Try Again

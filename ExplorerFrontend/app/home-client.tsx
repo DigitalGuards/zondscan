@@ -62,7 +62,7 @@ function parseHex(hex: string): number {
 }
 
 function parseTimestamp(ts: string | number | undefined): number {
-  if (ts === undefined || ts === null) return 0;
+  if (ts === undefined) return 0;
   if (typeof ts === 'number') return ts;
   if (ts.startsWith('0x')) return parseInt(ts, 16);
   return parseInt(ts, 10) || 0;
@@ -521,7 +521,7 @@ export function BlockTable({ blocks, status, timing }: { blocks: BlockResult[] |
             const blockNum = parseHex(block.number);
             const timestamp = parseHex(block.timestamp);
             const epoch = epochAtTimestamp(timestamp, timing);
-            const txCount = block.transactions?.length || 0;
+            const txCount = block.transactions.length;
             const miner = block.miner ? formatAddress(block.miner) : '';
 
             return (

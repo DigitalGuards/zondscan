@@ -25,6 +25,7 @@ describe("VerifiedBadge", () => {
       verificationArtifactDigest: _artifactDigest,
       ...withoutArtifactDigest
     } = current;
+    void _artifactDigest;
     const html = renderToStaticMarkup(
       <VerifiedBadge
         record={{

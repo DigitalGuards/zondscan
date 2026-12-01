@@ -99,8 +99,8 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
     if (urlQuery === lastWrittenQueryRef.current) return;
     lastWrittenQueryRef.current = urlQuery;
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
-    const timer = setTimeout(() => setSearchQuery(urlQuery), 0);
-    return () => clearTimeout(timer);
+    const timer = setTimeout(() => { setSearchQuery(urlQuery); }, 0);
+    return () => { clearTimeout(timer); };
   }, [urlQuery]);
 
   // Cancel any pending debounced write on unmount so it cannot fire after
@@ -219,7 +219,7 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
   );
 
   const getStatusBadge = (status: string) => {
-    const variantMap: Record<string, 'success' | 'warning' | 'neutral' | 'error'> = {
+    const variantMap: Partial<Record<string, 'success' | 'warning' | 'neutral' | 'error'>> = {
       active: 'success',
       pending: 'warning',
       exited: 'neutral',
@@ -236,7 +236,7 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
     return (
       <div className="card overflow-hidden">
         <div className="p-3 sm:p-4 space-y-3 sm:space-y-4">
-          {[...Array(10)].map((_, i) => (
+          {Array.from({ length: 10 }, (_, i) => (
             <div key={i} className="h-10 sm:h-12 skeleton" />
           ))}
         </div>
@@ -254,7 +254,7 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
             aria-label="Search validators"
             placeholder="Search validators..."
             value={searchQuery}
-            onChange={(e) => handleSearchChange(e.target.value)}
+            onChange={(e) => { handleSearchChange(e.target.value); }}
             className="flex-1 p-2 text-sm sm:text-base bg-surface-2 border border-border rounded-lg text-text-secondary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent"
           />
           <div className="text-xs sm:text-sm text-text-secondary flex items-center">
@@ -274,7 +274,7 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
                 className="px-4 py-3 text-left text-[11px] font-medium text-text-muted uppercase tracking-[0.12em]"
               >
                 <button
-                  onClick={() => handleSort('index')}
+                  onClick={() => { handleSort('index'); }}
                   className="flex items-center hover:text-text-primary focus:outline-none focus:underline"
                 >
                   Index <SortIcon field="index" sortField={sortField} sortDirection={sortDirection} />
@@ -292,7 +292,7 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
                 className="px-4 py-3 text-left text-[11px] font-medium text-text-muted uppercase tracking-[0.12em]"
               >
                 <button
-                  onClick={() => handleSort('status')}
+                  onClick={() => { handleSort('status'); }}
                   className="flex items-center hover:text-text-primary focus:outline-none focus:underline"
                 >
                   Status <SortIcon field="status" sortField={sortField} sortDirection={sortDirection} />
@@ -304,7 +304,7 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
                 className="hidden sm:table-cell px-4 py-3 text-left text-[11px] font-medium text-text-muted uppercase tracking-[0.12em]"
               >
                 <button
-                  onClick={() => handleSort('age')}
+                  onClick={() => { handleSort('age'); }}
                   className="flex items-center hover:text-text-primary focus:outline-none focus:underline"
                 >
                   Age <SortIcon field="age" sortField={sortField} sortDirection={sortDirection} />
@@ -427,7 +427,7 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
         <div className="p-3 sm:p-4 border-t border-border flex flex-wrap justify-center items-center gap-1 sm:gap-2">
           <button
             aria-label="Go to previous page"
-            onClick={() => setCurrentPage(Math.max(1, safePage - 1))}
+            onClick={() => { setCurrentPage(Math.max(1, safePage - 1)); }}
             disabled={safePage === 1}
             className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-surface-2 text-text-secondary border border-border hover:border-accent disabled:opacity-50 disabled:hover:border-border text-xs sm:text-sm"
           >
@@ -456,7 +456,7 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
                 <button
                   key={i}
                   aria-label={`Go to page ${pageNum}`}
-                  onClick={() => setCurrentPage(pageNum)}
+                  onClick={() => { setCurrentPage(pageNum); }}
                   className={`w-8 h-8 rounded-lg text-sm ${
                     safePage === pageNum
                       ? 'bg-accent text-background font-semibold'
@@ -471,7 +471,7 @@ export default function ValidatorTable({ validators, loading, timing = null }: V
 
           <button
             aria-label="Go to next page"
-            onClick={() => setCurrentPage(Math.min(totalPages, safePage + 1))}
+            onClick={() => { setCurrentPage(Math.min(totalPages, safePage + 1)); }}
             disabled={safePage === totalPages}
             className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-surface-2 text-text-secondary border border-border hover:border-accent disabled:opacity-50 disabled:hover:border-border text-xs sm:text-sm"
           >

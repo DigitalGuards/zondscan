@@ -60,7 +60,7 @@ export default function ImageWithFallback({
       height={height}
       className={className}
       unoptimized
-      onError={() => setErrored(true)}
+      onError={() => { setErrored(true); }}
     />
   );
 }

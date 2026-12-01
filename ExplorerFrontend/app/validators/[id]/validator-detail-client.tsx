@@ -121,7 +121,7 @@ export default function ValidatorDetailClient({ id }: ValidatorDetailClientProps
     async function fetchValidator() {
       try {
         setLoading(true);
-        const response = await axios.get(`${config.handlerUrl}/validator/${id}`);
+        const response = await axios.get<unknown>(`${config.handlerUrl}/validator/${id}`);
         const parsed = parseValidatorDetail(response.data);
         setValidator(parsed.validator);
         setActivity(parsed.activity);
@@ -139,7 +139,7 @@ export default function ValidatorDetailClient({ id }: ValidatorDetailClientProps
       }
     }
 
-    fetchValidator();
+    void fetchValidator();
   }, [id]);
 
   if (loading) {
@@ -164,7 +164,7 @@ export default function ValidatorDetailClient({ id }: ValidatorDetailClientProps
           <h2 className="text-xl font-semibold text-error mb-2">Error</h2>
           <p className="text-text-secondary">{error}</p>
           <button
-            onClick={() => router.back()}
+            onClick={() => { router.back(); }}
             className="mt-4 px-4 py-2 bg-surface-2 border border-border rounded-lg text-text-secondary hover:border-accent"
           >
             Go Back
@@ -352,7 +352,7 @@ export function ValidatorDetailContent({
   timing?: ChainTiming;
 }) {
   const getStatusBadge = (status: string, beaconStatus?: string) => {
-    const variantMap: Record<string, 'success' | 'warning' | 'neutral' | 'error'> = {
+    const variantMap: Partial<Record<string, 'success' | 'warning' | 'neutral' | 'error'>> = {
       active: 'success',
       pending: 'warning',
       exited: 'neutral',

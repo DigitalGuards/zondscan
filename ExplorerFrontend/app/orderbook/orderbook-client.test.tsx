@@ -154,13 +154,13 @@ it('keeps bounded polling and forwards cancellation to the data request', async 
   expect(options.refetchIntervalInBackground).toBe(false);
   expect(options.refetchOnWindowFocus).toBe(true);
   expect(options.retry).toBe(2);
-  jest.mocked(axios.get).mockResolvedValueOnce({ data: fixture });
+  const getSpy = jest.spyOn(axios, 'get').mockResolvedValueOnce({ data: fixture });
   const signal = new AbortController().signal;
   const queryFn = options.queryFn as (context: {
     signal: AbortSignal;
   }) => Promise<MarketOrderBookResponse>;
   await expect(queryFn({ signal })).resolves.toEqual(fixture);
-  expect(axios.get).toHaveBeenCalledWith(expect.stringContaining('/market/orderbook'), {
+  expect(getSpy).toHaveBeenCalledWith(expect.stringContaining('/market/orderbook'), {
     timeout: 8_000,
     signal,
   });

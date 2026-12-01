@@ -4,7 +4,14 @@ import { notFound, redirect } from 'next/navigation';
 import TransactionView from './transaction-view';
 import QnsNodeView from './qns-node-view';
 import { resolveUnknownHash } from './hash-fallback';
-import type { AccessListEntry, TransactionDetails } from '@/app/types';
+import type {
+  AccessListEntry,
+  ContractMeta,
+  InternalTx,
+  TokenTransferInfo,
+  TransactionDetails,
+  TxLog,
+} from '@/app/types';
 import { isArray, isRecord } from '@/app/lib/guards';
 import { sharedMetadata } from '@/app/lib/seo/metaData';
 import { isTxHash } from '@/app/lib/helpers';
@@ -53,29 +60,24 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-// Loose shape: the backend may return any subset of these fields and we
-// just check whether the row is meaningful. Casting through `unknown` lets
-// us narrow per-field without committing to a stricter Transaction type
-// that's already represented elsewhere in app/types/transaction.ts.
-type MaybeTxRecord = {
-  TxHash?: string;
-  From?: string;
-  To?: string;
-  Value?: string;
-  BlockNumber?: string;
-};
-
-function isEmptyTransaction(txData: MaybeTxRecord): boolean {
-  return !txData.TxHash &&
-         !txData.From &&
-         !txData.To &&
-         (!txData.Value || txData.Value === '0x0') &&
-         (!txData.BlockNumber || txData.BlockNumber === '0x0');
+function stringField(record: Record<string, unknown>, key: string): string {
+  const val = record[key];
+  return typeof val === 'string' ? val : '';
 }
 
 function nonEmptyString(record: Record<string, unknown>, key: string): string | undefined {
   const val = record[key];
   return typeof val === 'string' && val.length > 0 ? val : undefined;
+}
+
+function isEmptyTransaction(txRecord: Record<string, unknown>): boolean {
+  const value = nonEmptyString(txRecord, 'Value');
+  const blockNumber = nonEmptyString(txRecord, 'BlockNumber');
+  return !nonEmptyString(txRecord, 'TxHash') &&
+         !nonEmptyString(txRecord, 'From') &&
+         !nonEmptyString(txRecord, 'To') &&
+         (!value || value === '0x0') &&
+         (!blockNumber || blockNumber === '0x0');
 }
 
 function parseAccessList(value: unknown): AccessListEntry[] | undefined {
@@ -89,6 +91,98 @@ function parseAccessList(value: unknown): AccessListEntry[] | undefined {
     entries.push({ address: item.address, storageKeys: keys });
   }
   return entries.length > 0 ? entries : undefined;
+}
+
+function parseContractMeta(value: unknown): ContractMeta | undefined {
+  if (!isRecord(value)) return undefined;
+  return {
+    name: typeof value.name === 'string' ? value.name : undefined,
+    symbol: typeof value.symbol === 'string' ? value.symbol : undefined,
+    tokenStandard: typeof value.tokenStandard === 'string' ? value.tokenStandard : undefined,
+    verified: typeof value.verified === 'boolean' ? value.verified : undefined,
+    contractName: typeof value.contractName === 'string' ? value.contractName : undefined,
+    abi: typeof value.abi === 'string' ? value.abi : undefined,
+    provenanceStatus:
+      typeof value.provenanceStatus === 'string' ? value.provenanceStatus : undefined,
+  };
+}
+
+function parseContractCreated(value: unknown): TransactionDetails['contractCreated'] {
+  if (!isRecord(value) || typeof value.address !== 'string') return undefined;
+  return {
+    address: value.address,
+    isToken: typeof value.isToken === 'boolean' ? value.isToken : false,
+    name: stringField(value, 'name'),
+    symbol: stringField(value, 'symbol'),
+    decimals: typeof value.decimals === 'number' ? value.decimals : 0,
+    tokenStandard: typeof value.tokenStandard === 'string' ? value.tokenStandard : undefined,
+  };
+}
+
+function parseTokenTransfers(value: unknown): TokenTransferInfo[] | undefined {
+  if (!isArray(value)) return undefined;
+  const rows: TokenTransferInfo[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    rows.push({
+      contractAddress: stringField(item, 'contractAddress'),
+      from: stringField(item, 'from'),
+      to: stringField(item, 'to'),
+      amount: stringField(item, 'amount'),
+      tokenName: stringField(item, 'tokenName'),
+      tokenSymbol: stringField(item, 'tokenSymbol'),
+      tokenDecimals: typeof item.tokenDecimals === 'number' ? item.tokenDecimals : 0,
+      tokenStandard: typeof item.tokenStandard === 'string' ? item.tokenStandard : undefined,
+      tokenID: typeof item.tokenID === 'string' ? item.tokenID : undefined,
+      logIndex: typeof item.logIndex === 'string' ? item.logIndex : undefined,
+    });
+  }
+  return rows;
+}
+
+function parseTxLogs(value: unknown): TxLog[] | undefined {
+  if (!isArray(value)) return undefined;
+  const rows: TxLog[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    const topics = isArray(item.topics)
+      ? item.topics.filter((t): t is string => typeof t === 'string')
+      : [];
+    rows.push({
+      address: stringField(item, 'address'),
+      topics,
+      data: stringField(item, 'data'),
+      logIndex: stringField(item, 'logIndex'),
+      removed: typeof item.removed === 'boolean' ? item.removed : undefined,
+      contract: parseContractMeta(item.contract),
+    });
+  }
+  return rows;
+}
+
+function parseInternalTxs(value: unknown): InternalTx[] | undefined {
+  if (!isArray(value)) return undefined;
+  const rows: InternalTx[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    const traceAddress = isArray(item.traceAddress)
+      ? item.traceAddress.filter((n): n is number => typeof n === 'number')
+      : [];
+    rows.push({
+      type: stringField(item, 'type'),
+      callType: stringField(item, 'callType'),
+      from: stringField(item, 'from'),
+      to: stringField(item, 'to'),
+      input: stringField(item, 'input'),
+      output: stringField(item, 'output'),
+      value: typeof item.value === 'number' ? item.value : 0,
+      valueWei: typeof item.valueWei === 'string' ? item.valueWei : undefined,
+      gas: stringField(item, 'gas'),
+      gasUsed: stringField(item, 'gasUsed'),
+      traceAddress,
+    });
+  }
+  return rows;
 }
 
 class TransactionNotFoundError extends Error {}
@@ -117,16 +211,14 @@ async function getTransaction(txHash: string): Promise<TransactionDetails> {
     throw new Error('Failed to fetch transaction details');
   }
 
-  const data = await response.json();
+  const data: unknown = await response.json();
 
   // Check if we have a valid transaction response
-  if (!data.response || isEmptyTransaction(data.response)) {
+  if (!isRecord(data) || !isRecord(data.response) || isEmptyTransaction(data.response)) {
     throw new Error('Transaction not found');
   }
 
-  const txData = data.response;
-
-  const txRecord: Record<string, unknown> = isRecord(txData) ? txData : {};
+  const txRecord = data.response;
 
   // Helper function to handle hex values
   const ensureHexString = (value: string | null | undefined): string => {
@@ -134,14 +226,18 @@ async function getTransaction(txHash: string): Promise<TransactionDetails> {
     return value.startsWith('0x') ? value : `0x${value}`;
   };
 
+  const blockNumberHex = nonEmptyString(txRecord, 'BlockNumber');
+  const blockTimestampHex = nonEmptyString(txRecord, 'BlockTimestamp');
+  const nonceHex = nonEmptyString(txRecord, 'Nonce');
+
   const transaction: TransactionDetails = {
-    hash: txData.TxHash,
-    blockNumber: txData.BlockNumber ? parseInt(txData.BlockNumber, 16) : 0,
-    from: txData.From,
-    to: txData.To,
-    value: ensureHexString(txData.Value),
-    timestamp: txData.BlockTimestamp ? parseInt(txData.BlockTimestamp, 16) : 0,
-    gasUsed: txData.GasUsed || undefined,
+    hash: stringField(txRecord, 'TxHash'),
+    blockNumber: blockNumberHex ? parseInt(blockNumberHex, 16) : 0,
+    from: stringField(txRecord, 'From'),
+    to: stringField(txRecord, 'To'),
+    value: ensureHexString(nonEmptyString(txRecord, 'Value')),
+    timestamp: blockTimestampHex ? parseInt(blockTimestampHex, 16) : 0,
+    gasUsed: nonEmptyString(txRecord, 'GasUsed'),
     gasLimit: nonEmptyString(txRecord, 'GasLimit'),
     gasPrice: nonEmptyString(txRecord, 'EffectiveGasPrice') ?? nonEmptyString(txRecord, 'GasPrice'),
     maxFeePerGas: nonEmptyString(txRecord, 'MaxFeePerGas'),
@@ -151,16 +247,16 @@ async function getTransaction(txHash: string): Promise<TransactionDetails> {
     priorityTipWei: nonEmptyString(txRecord, 'PriorityTipWei'),
     revertReason: nonEmptyString(txRecord, 'RevertReason'),
     descriptor: nonEmptyString(txRecord, 'Descriptor'),
-    nonce: txData.Nonce ? parseInt(txData.Nonce, 16) : 0,
-    latestBlock: data.latestBlock,
-    PaidFees: typeof txData.PaidFees === 'string' ? txData.PaidFees : undefined,
-    contractCreated: data.contractCreated || undefined,
-    tokenTransfers: Array.isArray(data.tokenTransfers) ? data.tokenTransfers : undefined,
+    nonce: nonceHex ? parseInt(nonceHex, 16) : 0,
+    latestBlock: typeof data.latestBlock === 'number' ? data.latestBlock : undefined,
+    PaidFees: typeof txRecord.PaidFees === 'string' ? txRecord.PaidFees : undefined,
+    contractCreated: parseContractCreated(data.contractCreated),
+    tokenTransfers: parseTokenTransfers(data.tokenTransfers),
     // Indexed calldata survives RPC outages; the backend can enrich legacy gaps.
-    input: typeof data.input === 'string' ? data.input : (txData.Input || undefined),
-    logs: Array.isArray(data.logs) ? data.logs : undefined,
-    targetContract: data.targetContract || undefined,
-    internalTransactions: Array.isArray(data.internalTransactions) ? data.internalTransactions : undefined,
+    input: typeof data.input === 'string' ? data.input : nonEmptyString(txRecord, 'Input'),
+    logs: parseTxLogs(data.logs),
+    targetContract: parseContractMeta(data.targetContract),
+    internalTransactions: parseInternalTxs(data.internalTransactions),
     receiptStatus: typeof data.receiptStatus === 'string' ? data.receiptStatus : undefined,
   };
 
@@ -171,8 +267,12 @@ async function isPendingTransaction(txHash: string): Promise<boolean> {
   try {
     const pendingResponse = await fetch(`${config.handlerUrl}/pending-transaction/${txHash}`);
     if (!pendingResponse.ok || pendingResponse.status !== 200) return false;
-    const pendingData = await pendingResponse.json();
-    return Boolean(pendingData?.transaction && pendingData.transaction.status === 'pending');
+    const pendingData: unknown = await pendingResponse.json();
+    return (
+      isRecord(pendingData) &&
+      isRecord(pendingData.transaction) &&
+      pendingData.transaction.status === 'pending'
+    );
   } catch (error) {
     console.error('Error checking pending transaction:', error);
     return false;

@@ -48,6 +48,6 @@ describe('formatTransactionAmount', () => {
 
   it.each([undefined, null, '', 'bad', '0x', '-1', NaN, Infinity, '1e-19', '1e999', '1e60'])(
     'leaves unavailable or invalid amounts unknown: %s',
-    (input) => expect(formatTransactionAmount(input)).toBeNull()
+    (input) => { expect(formatTransactionAmount(input)).toBeNull(); }
   );
 });

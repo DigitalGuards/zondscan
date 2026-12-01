@@ -14,7 +14,7 @@ function jsonResponse(status: number, payload: unknown) {
   return {
     ok: status >= 200 && status < 300,
     status,
-    json: async () => payload,
+    json: () => Promise.resolve(payload),
   };
 }
 
@@ -155,15 +155,17 @@ describe('QNS address page loading', () => {
 
   it('normalizes the name, resolves first, and aggregates only the returned canonical address', async () => {
     const calls: Array<{ input: string; init: Parameters<ExplorerFetch>[1] }> = [];
-    const fetcher: ExplorerFetch = async (input, init) => {
+    const fetcher: ExplorerFetch = (input, init) => {
       calls.push({ input, init });
       if (calls.length === 1) {
-        return jsonResponse(200, {
-          name: 'moscowchill.qrl',
-          address: CHECKSUMMED_ADDRESS,
-        });
+        return Promise.resolve(
+          jsonResponse(200, {
+            name: 'moscowchill.qrl',
+            address: CHECKSUMMED_ADDRESS,
+          })
+        );
       }
-      return jsonResponse(200, aggregatePayload());
+      return Promise.resolve(jsonResponse(200, aggregatePayload()));
     };
 
     const result = await loadAddressPageData('MoscowChill.QRL', '/handler/', fetcher);
@@ -185,9 +187,9 @@ describe('QNS address page loading', () => {
     'does not issue a request for invalid QNS input %s',
     async (input) => {
       let requests = 0;
-      const fetcher: ExplorerFetch = async () => {
+      const fetcher: ExplorerFetch = () => {
         requests += 1;
-        return jsonResponse(500, {});
+        return Promise.resolve(jsonResponse(500, {}));
       };
 
       const result = await loadAddressPageData(input, '/handler', fetcher);
@@ -199,9 +201,9 @@ describe('QNS address page loading', () => {
 
   it('does not issue a request when the QNS backend URL is unconfigured', async () => {
     let requests = 0;
-    const fetcher: ExplorerFetch = async () => {
+    const fetcher: ExplorerFetch = () => {
       requests += 1;
-      return jsonResponse(500, {});
+      return Promise.resolve(jsonResponse(500, {}));
     };
 
     const result = await loadAddressPageData('moscowchill.qrl', undefined, fetcher);
@@ -237,9 +239,9 @@ describe('QNS address page loading', () => {
     [502, { error: 'QNS resolution failed' }, 'qns-upstream', 'QNS resolution failed upstream.'],
   ] as const)('stops after a %i resolver response', async (status, payload, kind, detail) => {
     const calls: string[] = [];
-    const fetcher: ExplorerFetch = async (input) => {
+    const fetcher: ExplorerFetch = (input) => {
       calls.push(input);
-      return jsonResponse(status, payload);
+      return Promise.resolve(jsonResponse(status, payload));
     };
 
     const result = await loadAddressPageData('moscowchill.qrl', '/handler', fetcher);
@@ -263,9 +265,9 @@ describe('QNS address page loading', () => {
     },
   ])('rejects a malformed successful resolver payload before aggregation', async (payload) => {
     const calls: string[] = [];
-    const fetcher: ExplorerFetch = async (input) => {
+    const fetcher: ExplorerFetch = (input) => {
       calls.push(input);
-      return jsonResponse(200, payload);
+      return Promise.resolve(jsonResponse(200, payload));
     };
 
     const result = await loadAddressPageData('moscowchill.qrl', '/handler', fetcher);
@@ -276,12 +278,14 @@ describe('QNS address page loading', () => {
 
   it('loads a direct address with its verified primary name using the same handler and fetcher', async () => {
     const calls: Array<{ input: string; init: Parameters<ExplorerFetch>[1] }> = [];
-    const fetcher: ExplorerFetch = async (input, init) => {
+    const fetcher: ExplorerFetch = (input, init) => {
       calls.push({ input, init });
       if (input.includes('/qns/reverse/')) {
-        return jsonResponse(200, { address: CHECKSUMMED_ADDRESS, name: 'moscowchill.qrl' });
+        return Promise.resolve(
+          jsonResponse(200, { address: CHECKSUMMED_ADDRESS, name: 'moscowchill.qrl' })
+        );
       }
-      return jsonResponse(200, aggregatePayload());
+      return Promise.resolve(jsonResponse(200, aggregatePayload()));
     };
 
     const result = await loadAddressPageData(`0X${'A'.repeat(128)}`, '/handler/', fetcher);
@@ -386,8 +390,8 @@ describe('QNS address page loading', () => {
         sourceBundleDigest: null,
       },
     };
-    const result = await loadAddressPageData(CHECKSUMMED_ADDRESS, '/handler', async () =>
-      jsonResponse(200, payload)
+    const result = await loadAddressPageData(CHECKSUMMED_ADDRESS, '/handler', () =>
+      Promise.resolve(jsonResponse(200, payload))
     );
 
     expect(result.ok).toBe(true);
@@ -405,11 +409,11 @@ describe('QNS address page loading', () => {
 
 describe('resolveQnsName error boundaries', () => {
   it('maps timeout and rate-limit responses to temporary upstream errors', async () => {
-    const timeout = await resolveQnsName('alice.qrl', '/handler', async () =>
-      jsonResponse(504, { error: 'QNS resolution timed out' })
+    const timeout = await resolveQnsName('alice.qrl', '/handler', () =>
+      Promise.resolve(jsonResponse(504, { error: 'QNS resolution timed out' }))
     );
-    const rateLimited = await resolveQnsName('alice.qrl', '/handler', async () =>
-      jsonResponse(429, { error: 'rate limit exceeded' })
+    const rateLimited = await resolveQnsName('alice.qrl', '/handler', () =>
+      Promise.resolve(jsonResponse(429, { error: 'rate limit exceeded' }))
     );
 
     expect(timeout).toMatchObject({ kind: 'qns-upstream', detail: 'QNS resolution timed out.' });

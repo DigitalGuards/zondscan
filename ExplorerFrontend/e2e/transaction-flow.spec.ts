@@ -24,15 +24,16 @@ test.beforeEach(async ({ page, baseURL }) => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: {
-        writeText: async (value: string) => {
+        writeText: (value: string) => {
           copied.push(value);
+          return Promise.resolve();
         },
       },
     });
   });
 });
 
-test.afterEach(async ({ page }) => {
+test.afterEach(({ page }) => {
   expect(pageErrors.get(page)).toEqual([]);
 });
 

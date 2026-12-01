@@ -100,7 +100,7 @@ export interface TokenTransferInfo {
   tokenSymbol: string;
   tokenDecimals: number;
   /** ERC-20 | ERC-721 | ERC-1155, drives the row's badge in transaction-view. */
-  tokenStandard?: TokenStandard | string;
+  tokenStandard?: string;
   /** uint256 decimal string. Populated for ERC-721 + ERC-1155 transfers. */
   tokenID?: string;
   /** Hex log index, used as a stable React key when a tx emits several events. */
@@ -142,7 +142,7 @@ export interface TransactionDetails {
     name: string;
     symbol: string;
     decimals: number;
-    tokenStandard?: TokenStandard | string;
+    tokenStandard?: string;
   };
   tokenTransfers?: TokenTransferInfo[];
   /** Raw calldata for the tx, "0x..." prefixed. Empty / "0x" for plain transfers. */
@@ -189,12 +189,12 @@ export interface InternalTx {
 export interface ContractMeta {
   name?: string;
   symbol?: string;
-  tokenStandard?: TokenStandard | string;
+  tokenStandard?: string;
   verified?: boolean;
   contractName?: string;
   abi?: string;
   /** Trust state computed by the backend's compact recorded-metadata gate. */
-  provenanceStatus?: ContractMetadataProvenanceStatus | string;
+  provenanceStatus?: string;
 }
 
 /**

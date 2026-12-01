@@ -14,10 +14,10 @@ import { useEffect, useState } from 'react';
 export const useIsMobile = (breakpointPx = 768): boolean => {
   const [isMobile, setIsMobile] = useState(false);
   useEffect(() => {
-    const check = (): void => setIsMobile(window.innerWidth < breakpointPx);
+    const check = (): void => { setIsMobile(window.innerWidth < breakpointPx); };
     check();
     window.addEventListener('resize', check);
-    return () => window.removeEventListener('resize', check);
+    return () => { window.removeEventListener('resize', check); };
   }, [breakpointPx]);
   return isMobile;
 };

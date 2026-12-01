@@ -11,9 +11,9 @@ const ACCOUNT =
 
 describe('QRL Connect account authorization', () => {
   it('requests account access through qrl_requestAccounts', async () => {
-    const request = jest.fn(async (_args: { method: string; params?: unknown[] }) => [
-      `Q${ACCOUNT_BODY}`,
-    ]);
+    const request = jest.fn((_args: { method: string; params?: unknown[] }) =>
+      Promise.resolve([`Q${ACCOUNT_BODY}`])
+    );
 
     await expect(requestAuthorizedQrlAccount({ request })).resolves.toBe(ACCOUNT);
     expect(request).toHaveBeenCalledTimes(1);

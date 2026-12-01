@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import type { PendingTransaction, ContractMeta } from '@/app/types';
 import config from '../../../../config';
+import { isRecord } from '../../../lib/guards';
 import {
   fetchPendingTransactionStatus,
   pendingStatusPollInterval,
@@ -53,6 +54,19 @@ interface EtaResponse {
   gasAheadHex: string;
   medianGasPriceHex: string;
   yourGasPriceHex: string;
+}
+
+function parseEtaResponse(raw: unknown): EtaResponse | null {
+  if (!isRecord(raw)) return null;
+  return {
+    etaSec: typeof raw.etaSec === 'number' ? raw.etaSec : null,
+    avgBlockTimeSec: typeof raw.avgBlockTimeSec === 'number' ? raw.avgBlockTimeSec : null,
+    avgGasUsedHex: typeof raw.avgGasUsedHex === 'string' ? raw.avgGasUsedHex : '0x0',
+    pendingCount: typeof raw.pendingCount === 'number' ? raw.pendingCount : 0,
+    gasAheadHex: typeof raw.gasAheadHex === 'string' ? raw.gasAheadHex : '0x0',
+    medianGasPriceHex: typeof raw.medianGasPriceHex === 'string' ? raw.medianGasPriceHex : '0x0',
+    yourGasPriceHex: typeof raw.yourGasPriceHex === 'string' ? raw.yourGasPriceHex : '0x0',
+  };
 }
 
 function formatElapsed(seconds: number): string {
@@ -149,48 +163,48 @@ export default function PendingTransactionView({
     queryKey: ['pending-tx-eta', pendingTx.hash],
     queryFn: async () => {
       try {
-        const res = await axios.get<EtaResponse>(
+        const res = await axios.get<unknown>(
           `${config.handlerUrl}/pending-tx-eta/${pendingTx.hash}`
         );
-        return res.data;
+        return parseEtaResponse(res.data);
       } catch {
         return null;
       }
     },
     refetchInterval: 5000,
     refetchIntervalInBackground: false,
-    enabled: statusQuery.data?.status === 'pending',
+    enabled: statusQuery.data.status === 'pending',
   });
 
   // ── Mined → navigate, dropped → flip local state ───────────────────────
   // Derive isDropped from the polled status directly. router.replace is
   // a side effect that *must* stay in a useEffect (no setState involved
   // there, so the rule doesn't fire).
-  const isDropped = statusQuery.data?.status === 'dropped';
+  const isDropped = statusQuery.data.status === 'dropped';
   useEffect(() => {
-    if (statusQuery.data?.status === 'mined') {
+    if (statusQuery.data.status === 'mined') {
       router.replace(`/tx/${pendingTx.hash}`);
     }
-  }, [statusQuery.data?.status, pendingTx.hash, router]);
+  }, [statusQuery.data.status, pendingTx.hash, router]);
 
   // ── Elapsed counter (driven by local 1s tick, independent of polls) ────
   // Seed from createdAt so SSR and the first client render produce identical
   // markup (elapsed = 0); hydrate to real wall-clock time after mount via
   // a deferred setState (outside the synchronous effect body) so we don't
   // trip set-state-in-effect.
-  const [nowSec, setNowSec] = useState(pendingTx.createdAt ?? 0);
+  const [nowSec, setNowSec] = useState(pendingTx.createdAt);
   useEffect(() => {
-    const seed = setTimeout(() => setNowSec(Math.floor(Date.now() / 1000)), 0);
-    if (statusQuery.data?.status !== 'pending') {
-      return () => clearTimeout(seed);
+    const seed = setTimeout(() => { setNowSec(Math.floor(Date.now() / 1000)); }, 0);
+    if (statusQuery.data.status !== 'pending') {
+      return () => { clearTimeout(seed); };
     }
-    const id = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
+    const id = setInterval(() => { setNowSec(Math.floor(Date.now() / 1000)); }, 1000);
     return () => {
       clearTimeout(seed);
       clearInterval(id);
     };
-  }, [statusQuery.data?.status]);
-  const elapsedSec = Math.max(0, nowSec - (pendingTx.createdAt ?? nowSec));
+  }, [statusQuery.data.status]);
+  const elapsedSec = Math.max(0, nowSec - pendingTx.createdAt);
 
   // ── ETA countdown, seeded from each poll, ticks down every second ─────
   // Adjusting-state-on-prop-change: detect a new poll value mid-render and
@@ -209,10 +223,10 @@ export default function PendingTransactionView({
   useEffect(() => {
     if (!hasEta) return;
     const id = setInterval(
-      () => setEtaRemaining((v) => (v === null ? null : Math.max(0, v - 1))),
+      () => { setEtaRemaining((v) => (v === null ? null : Math.max(0, v - 1))); },
       1000
     );
-    return () => clearInterval(id);
+    return () => { clearInterval(id); };
   }, [hasEta]);
 
   // ── Gas-vs-median comparison ───────────────────────────────────────────
@@ -242,7 +256,7 @@ export default function PendingTransactionView({
 
   return (
     <main className="detail-content" aria-labelledby="tx-detail-heading">
-      {statusQuery.data?.status === 'unavailable' && (
+      {statusQuery.data.status === 'unavailable' && (
         <p role="status" className="mb-4 text-sm text-text-secondary">
           Transaction status is temporarily unavailable. Checking again shortly.
         </p>

@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import TransactionsList from './[query]/TransactionsList';
 import type { Transaction } from '@/app/types';
 import { sharedMetadata } from '../lib/seo/metaData';
+import { parseTransactionsResponse } from '../lib/listResponses';
 import config from '../../config';
 
 export const dynamic = 'force-dynamic';
@@ -55,7 +56,8 @@ async function getTransactions(page: string): Promise<TransactionsResponse> {
     throw new Error('Failed to fetch transactions');
   }
 
-  return response.json();
+  const raw: unknown = await response.json();
+  return parseTransactionsResponse(raw);
 }
 
 export default async function Page({ searchParams }: PageProps): Promise<JSX.Element> {

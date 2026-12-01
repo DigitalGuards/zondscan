@@ -17,6 +17,7 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import type { Row } from '@tanstack/react-table';
+import { isArray, isRecord } from '../../../lib/guards';
 import { formatTokenAmount } from '../../../lib/helpers';
 import CopyButton from '../../../components/CopyButton';
 import AddressFingerprint from '../../../components/AddressFingerprint';
@@ -60,6 +61,26 @@ interface TokenTransferRow {
   transferType: string;
   tokenStandard?: string;
   tokenID?: string;
+}
+
+function parseTokenTransferRow(raw: unknown): TokenTransferRow | null {
+  if (!isRecord(raw)) return null;
+  return {
+    contractAddress: typeof raw.contractAddress === 'string' ? raw.contractAddress : '',
+    from: typeof raw.from === 'string' ? raw.from : '',
+    to: typeof raw.to === 'string' ? raw.to : '',
+    amount: typeof raw.amount === 'string' ? raw.amount : '',
+    blockNumber: typeof raw.blockNumber === 'string' ? raw.blockNumber : '',
+    txHash: typeof raw.txHash === 'string' ? raw.txHash : '',
+    logIndex: typeof raw.logIndex === 'string' ? raw.logIndex : undefined,
+    timestamp: typeof raw.timestamp === 'string' ? raw.timestamp : '',
+    tokenSymbol: typeof raw.tokenSymbol === 'string' ? raw.tokenSymbol : '',
+    tokenDecimals: typeof raw.tokenDecimals === 'number' ? raw.tokenDecimals : 0,
+    tokenName: typeof raw.tokenName === 'string' ? raw.tokenName : '',
+    transferType: typeof raw.transferType === 'string' ? raw.transferType : '',
+    tokenStandard: typeof raw.tokenStandard === 'string' ? raw.tokenStandard : undefined,
+    tokenID: typeof raw.tokenID === 'string' ? raw.tokenID : undefined,
+  };
 }
 
 // TanStack's default 10/page, made explicit now that pagination state is
@@ -107,40 +128,48 @@ export default function TokenTransfersPanel({
   }, [preferences.hideZeroTokenTransfers, ready, setPageParam]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     setRows([]);
     setTotal(0);
     setLoaded(false);
     setError(null);
     setFilter('');
     setLoading(true);
-    (async () => {
+    void (async () => {
       try {
         // page-1-indexed on the wire (matches sibling /address routes).
         // limit=250 matches the backend cap from PR #112 so the search box
         // filters across the full holder history without paging server-side.
-        const res = await axios.get(`${config.handlerUrl}/address/${address}/token-transfers`, {
-          params: { page: 1, limit: 250 },
-        });
-        if (cancelled) return;
-        const next: TokenTransferRow[] = Array.isArray(res.data?.transfers)
-          ? res.data.transfers
-          : [];
-        const t = typeof res.data?.total === 'number' ? res.data.total : next.length;
+        const res = await axios.get<unknown>(
+          `${config.handlerUrl}/address/${address}/token-transfers`,
+          {
+            params: { page: 1, limit: 250 },
+            signal: controller.signal,
+          }
+        );
+        if (controller.signal.aborted) return;
+        const payload = isRecord(res.data) ? res.data : null;
+        const next: TokenTransferRow[] =
+          payload && isArray(payload.transfers)
+            ? payload.transfers
+                .map(parseTokenTransferRow)
+                .filter((row): row is TokenTransferRow => row !== null)
+            : [];
+        const t = payload && typeof payload.total === 'number' ? payload.total : next.length;
         setRows(next);
         setTotal(t);
         setLoaded(true);
         onLoaded?.(t);
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         console.error('Failed to load token transfers:', err);
         setError('Failed to load token transfers');
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [address, onLoaded]);
 
@@ -427,7 +456,7 @@ export default function TokenTransfersPanel({
           <DebouncedInput
             value={filter}
             onChange={(v) => {
-              setFilter(String(v));
+              setFilter(v);
               // Manual reset since autoResetPageIndex is off: a new search
               // starts from page 1.
               setPageParam(1);
@@ -461,10 +490,10 @@ export default function TokenTransfersPanel({
         pageCount={table.getPageCount()}
         canPrev={table.getCanPreviousPage()}
         canNext={table.getCanNextPage()}
-        goFirst={() => table.setPageIndex(0)}
-        goPrev={() => table.previousPage()}
-        goNext={() => table.nextPage()}
-        goLast={() => table.setPageIndex(table.getPageCount() - 1)}
+        goFirst={() => { table.setPageIndex(0); }}
+        goPrev={() => { table.previousPage(); }}
+        goNext={() => { table.nextPage(); }}
+        goLast={() => { table.setPageIndex(table.getPageCount() - 1); }}
       />
     </div>
   );

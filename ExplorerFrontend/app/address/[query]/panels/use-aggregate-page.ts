@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 import axios from 'axios';
 import type { InternalTransaction, Transaction } from '@/app/types';
+import { parseAddressAggregate } from '../../../lib/addressAggregateParser';
 import config from '../../../../config';
 
 /**
@@ -46,11 +47,11 @@ export async function fetchAggregatePage(
   page: number,
   limit: number,
 ): Promise<AggregatePage> {
-  const res = await axios.get<AggregatePage>(
+  const res = await axios.get<unknown>(
     `${config.handlerUrl}/address/aggregate/${address}`,
     { params: { page, limit } },
   );
-  return res.data ?? {};
+  return parseAddressAggregate(res.data);
 }
 
 /** Fetch one page of the aggregate. Disabled for page 1 (parent-owned).

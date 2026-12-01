@@ -1,6 +1,7 @@
 'use client';
 
 import { isOneOf } from '../../lib/guards';
+import { parseAddressAggregate } from '../../lib/addressAggregateParser';
 
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -130,11 +131,11 @@ export function useAddressAggregate(
   return useQuery<AddressAggregateResponse>({
     queryKey: ['address-aggregate', address],
     queryFn: async () => {
-      const res = await axios.get<AddressAggregateResponse>(
+      const res = await axios.get<unknown>(
         `${config.handlerUrl}/address/aggregate/${address}`,
         { params: { page: 1, limit: 10 } }
       );
-      return res.data ?? {};
+      return parseAddressAggregate(res.data);
     },
     initialData,
     refetchInterval: 15000,
@@ -186,18 +187,18 @@ export default function AddressTabs({
   // polled rows missing it get a computed fallback.
   const transactions = useMemo<Transaction[]>(
     () =>
-      (data?.transactions_by_address ?? []).map((tx) => ({
+      (data.transactions_by_address ?? []).map((tx) => ({
         ...tx,
         gasUsedStr: tx.gasUsedStr || (tx.gasUsed ? toHexQuantity(tx.gasUsed) : '0x0'),
         gasPriceStr: tx.gasPriceStr || (tx.gasPrice ? toHexQuantity(tx.gasPrice) : '0x0'),
       })),
-    [data?.transactions_by_address]
+    [data.transactions_by_address]
   );
-  const transactionsCount = data?.transactions_count ?? 0;
-  const internalt = data?.internal_transactions_by_address ?? [];
-  const internalTransactionsCount = data?.internal_transactions_count;
+  const transactionsCount = data.transactions_count ?? 0;
+  const internalt = data.internal_transactions_by_address ?? [];
+  const internalTransactionsCount = data.internal_transactions_count;
 
-  const activeTab = parseTabKey(searchParams?.get('tab') ?? null, visibleTabKeys);
+  const activeTab = parseTabKey(searchParams.get('tab'), visibleTabKeys);
 
   // Lazy mount: each tab the user has visited stays in the React tree
   // (just hidden) so its panel-local state (filter, pagination, fetched

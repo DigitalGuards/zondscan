@@ -1,9 +1,9 @@
 'use client';
 
-import { isRecord } from '../lib/guards';
+import { isArray, isOneOf, isRecord } from '../lib/guards';
 
 import { useEffect, useMemo, useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
+import type { ChangeEvent, SyntheticEvent } from 'react';
 import axios, { AxiosError } from 'axios';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -53,6 +53,63 @@ interface VerificationJob extends VerificationJobArtifactInput {
   result?: VerificationJobResult;
 }
 
+const JOB_STATUSES = ['pending', 'compiling', 'success', 'failed'] as const;
+
+function parseCompilerInfo(raw: unknown): CompilerInfo | null {
+  if (!isRecord(raw) || typeof raw.language !== 'string' || typeof raw.buildId !== 'string') {
+    return null;
+  }
+  const compilers: CompilerBuild[] | undefined = isArray(raw.compilers)
+    ? raw.compilers.flatMap((item) =>
+        isRecord(item) && typeof item.buildId === 'string' && typeof item.language === 'string'
+          ? [
+              {
+                buildId: item.buildId,
+                language: item.language,
+                default: typeof item.default === 'boolean' ? item.default : undefined,
+              },
+            ]
+          : []
+      )
+    : undefined;
+  return {
+    language: raw.language,
+    buildId: raw.buildId,
+    default: typeof raw.default === 'string' ? raw.default : undefined,
+    compilers,
+  };
+}
+
+function parseVerificationJob(raw: unknown): VerificationJob | null {
+  if (
+    !isRecord(raw) ||
+    typeof raw.jobId !== 'string' ||
+    !isOneOf(raw.status, JOB_STATUSES) ||
+    typeof raw.address !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    jobId: raw.jobId,
+    status: raw.status,
+    error: typeof raw.error === 'string' ? raw.error : undefined,
+    address: raw.address,
+    target: isRecord(raw.target) ? raw.target : undefined,
+    payload: isRecord(raw.payload) ? raw.payload : undefined,
+    result: isRecord(raw.result) ? raw.result : undefined,
+  };
+}
+
+function parseVerifyEnqueueResponse(raw: unknown): VerifyEnqueueResponse | null {
+  if (!isRecord(raw) || typeof raw.address !== 'string') return null;
+  return {
+    jobId: typeof raw.jobId === 'string' ? raw.jobId : '',
+    status: typeof raw.status === 'string' ? raw.status : 'pending',
+    address: raw.address,
+    alreadyVerified: typeof raw.alreadyVerified === 'boolean' ? raw.alreadyVerified : undefined,
+  };
+}
+
 const COMMON_LICENSES = [
   'MIT',
   'GPL-3.0',
@@ -73,7 +130,7 @@ const COMMON_LICENSES = [
  */
 export default function VerifyContractClient(): JSX.Element {
   const searchParams = useSearchParams();
-  const prefillAddress = searchParams?.get('address') ?? '';
+  const prefillAddress = searchParams.get('address') ?? '';
 
   const [address, setAddress] = useState(prefillAddress);
   const [contractName, setContractName] = useState('');
@@ -107,13 +164,18 @@ export default function VerifyContractClient(): JSX.Element {
   useEffect(() => {
     let cancelled = false;
     axios
-      .get<CompilerInfo>(`${config.handlerUrl}/contract/compiler-info`)
+      .get<unknown>(`${config.handlerUrl}/contract/compiler-info`)
       .then((r) => {
         if (cancelled) return;
-        setCompilerInfo(r.data);
-        setSelectedBuild(r.data.default || r.data.buildId || '');
+        const parsed = parseCompilerInfo(r.data);
+        if (!parsed) {
+          setCompilerErr('Invalid compiler info response');
+          return;
+        }
+        setCompilerInfo(parsed);
+        setSelectedBuild(parsed.default || parsed.buildId || '');
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
         if (!cancelled) setCompilerErr(extractAxiosError(e));
       });
     return () => {
@@ -143,19 +205,24 @@ export default function VerifyContractClient(): JSX.Element {
   const jobId = job?.jobId;
   useEffect(() => {
     if (!jobId || isTerminal) return;
-    let cancelled = false;
-    const id = setInterval(async () => {
-      try {
-        const r = await axios.get<VerificationJob>(`${config.handlerUrl}/contract/verify/${jobId}`);
-        if (cancelled) return;
-        setJob(r.data);
-      } catch (e) {
-        if (cancelled) return;
-        setJob((j) => (j ? { ...j, status: 'failed', error: extractAxiosError(e) } : j));
-      }
+    const controller = new AbortController();
+    const id = setInterval(() => {
+      void (async () => {
+        try {
+          const r = await axios.get<unknown>(`${config.handlerUrl}/contract/verify/${jobId}`, {
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted) return;
+          const parsed = parseVerificationJob(r.data);
+          if (parsed) setJob(parsed);
+        } catch (e) {
+          if (controller.signal.aborted) return;
+          setJob((j) => (j ? { ...j, status: 'failed', error: extractAxiosError(e) } : j));
+        }
+      })();
     }, 1500);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearInterval(id);
     };
   }, [jobId, isTerminal]);
@@ -206,7 +273,7 @@ export default function VerifyContractClient(): JSX.Element {
     }
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitError(null);
     setAlreadyVerified(null);
@@ -233,14 +300,19 @@ export default function VerifyContractClient(): JSX.Element {
 
     setSubmitting(true);
     try {
-      const resp = await axios.post<VerifyEnqueueResponse>(
+      const resp = await axios.post<unknown>(
         `${config.handlerUrl}/contract/verify`,
         request.body
       );
-      if (resp.data.alreadyVerified) {
-        setAlreadyVerified(resp.data.address);
+      const parsed = parseVerifyEnqueueResponse(resp.data);
+      if (!parsed) {
+        setSubmitError('Unexpected verification response');
+        return;
+      }
+      if (parsed.alreadyVerified) {
+        setAlreadyVerified(parsed.address);
       } else {
-        setJob({ jobId: resp.data.jobId, status: 'pending', address: resp.data.address });
+        setJob({ jobId: parsed.jobId, status: 'pending', address: parsed.address });
       }
     } catch (e) {
       setSubmitError(extractAxiosError(e));
@@ -324,7 +396,12 @@ export default function VerifyContractClient(): JSX.Element {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-3 md:space-y-4">
+      <form
+        onSubmit={(e) => {
+          void handleSubmit(e);
+        }}
+        className="space-y-3 md:space-y-4"
+      >
         {compilerBuilds.length > 0 && (
           <Field
             label="Compiler"
@@ -337,7 +414,7 @@ export default function VerifyContractClient(): JSX.Element {
             ) : (
               <select
                 value={selectedBuild}
-                onChange={(e) => setSelectedBuild(e.target.value)}
+                onChange={(e) => { setSelectedBuild(e.target.value); }}
                 disabled={submitting}
                 className="form-input font-mono text-xs"
               >
@@ -409,7 +486,7 @@ export default function VerifyContractClient(): JSX.Element {
           <input
             required
             value={address}
-            onChange={(e) => setAddress(e.target.value)}
+            onChange={(e) => { setAddress(e.target.value); }}
             placeholder="Q…"
             className="form-input font-mono"
           />
@@ -419,7 +496,7 @@ export default function VerifyContractClient(): JSX.Element {
           <input
             required
             value={contractName}
-            onChange={(e) => setContractName(e.target.value)}
+            onChange={(e) => { setContractName(e.target.value); }}
             placeholder="e.g. SimpleERC721"
             className="form-input"
           />
@@ -431,7 +508,7 @@ export default function VerifyContractClient(): JSX.Element {
               <input
                 type="checkbox"
                 checked={optimizerEnabled}
-                onChange={(e) => setOptimizerEnabled(e.target.checked)}
+                onChange={(e) => { setOptimizerEnabled(e.target.checked); }}
                 className="form-checkbox"
               />
               Enabled
@@ -455,7 +532,7 @@ export default function VerifyContractClient(): JSX.Element {
               type="number"
               min={0}
               value={optimizerRuns}
-              onChange={(e) => setOptimizerRuns(Number(e.target.value))}
+              onChange={(e) => { setOptimizerRuns(Number(e.target.value)); }}
               disabled={!optimizerEnabled}
               className="form-input"
             />
@@ -463,7 +540,7 @@ export default function VerifyContractClient(): JSX.Element {
           <Field label="License">
             <select
               value={license}
-              onChange={(e) => setLicense(e.target.value)}
+              onChange={(e) => { setLicense(e.target.value); }}
               className="form-input"
             >
               {COMMON_LICENSES.map((l) => (
@@ -478,7 +555,7 @@ export default function VerifyContractClient(): JSX.Element {
         <Field label="EVM version (optional)">
           <input
             value={evmVersion}
-            onChange={(e) => setEvmVersion(e.target.value)}
+            onChange={(e) => { setEvmVersion(e.target.value); }}
             placeholder="e.g. shanghai"
             className="form-input"
           />
@@ -505,7 +582,7 @@ export default function VerifyContractClient(): JSX.Element {
           <textarea
             required
             value={sourceCode}
-            onChange={(e) => setSourceCode(e.target.value)}
+            onChange={(e) => { setSourceCode(e.target.value); }}
             rows={14}
             placeholder="// SPDX-License-Identifier: MIT&#10;pragma hyperion ^0.0.2;&#10;contract MyContract { … }"
             className="form-input font-mono text-xs"
@@ -518,7 +595,7 @@ export default function VerifyContractClient(): JSX.Element {
         >
           <textarea
             value={importsText}
-            onChange={(e) => setImportsText(e.target.value)}
+            onChange={(e) => { setImportsText(e.target.value); }}
             rows={6}
             placeholder='{"Context.hyp": "// SPDX-License-Identifier: MIT&#10;pragma hyperion ^0.0.2;&#10;abstract contract Context { … }"}'
             className="form-input font-mono text-xs"
@@ -528,7 +605,7 @@ export default function VerifyContractClient(): JSX.Element {
         <Field label="Constructor arguments (optional)" hint="Hex-encoded ABI tuple for reference.">
           <input
             value={constructorArgs}
-            onChange={(e) => setConstructorArgs(e.target.value)}
+            onChange={(e) => { setConstructorArgs(e.target.value); }}
             placeholder="0x…"
             className="form-input font-mono text-xs"
           />

@@ -299,7 +299,7 @@ export default function TransactionsPanel({
           <div className="flex items-center space-x-4">
             <DebouncedInput
               value={filter}
-              onChange={(v) => setFilter(String(v))}
+              onChange={(v) => { setFilter(v); }}
               className="px-4 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary w-full md:w-auto"
               placeholder="Search this page..."
             />
@@ -350,10 +350,10 @@ export default function TransactionsPanel({
         pageCount={pageCount}
         canPrev={page > 1}
         canNext={page < pageCount}
-        goFirst={() => setPage(1)}
-        goPrev={() => setPage(Math.max(1, page - 1))}
-        goNext={() => setPage(Math.min(pageCount, page + 1))}
-        goLast={() => setPage(pageCount)}
+        goFirst={() => { setPage(1); }}
+        goPrev={() => { setPage(Math.max(1, page - 1)); }}
+        goNext={() => { setPage(Math.min(pageCount, page + 1)); }}
+        goLast={() => { setPage(pageCount); }}
       />
     </div>
   );

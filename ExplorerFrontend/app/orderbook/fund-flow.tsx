@@ -6,6 +6,7 @@ import { useParentSize } from '@visx/responsive';
 import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
 import config from '../../config';
+import { isArray, isRecord, InvalidInputError } from '../lib/guards';
 import { palette } from '../lib/theme';
 import {
   axisLabelPlacement,
@@ -27,9 +28,108 @@ import {
   formatWindowLabel,
   orderBuckets,
   type FlowScale,
+  type MarketFlowBucket,
+  type MarketFlowCoverage,
   type MarketFlowPoint,
   type MarketFundFlowResponse,
+  type MarketSizeBands,
+  type MarketVenueInfo,
 } from '../lib/marketflow';
+
+function num(rec: Record<string, unknown>, key: string): number {
+  const val = rec[key];
+  return typeof val === 'number' ? val : 0;
+}
+
+function parseVenueInfo(raw: unknown): MarketVenueInfo | null {
+  if (
+    !isRecord(raw) ||
+    typeof raw.id !== 'string' ||
+    typeof raw.name !== 'string' ||
+    typeof raw.symbol !== 'string' ||
+    typeof raw.quoteAsset !== 'string'
+  ) {
+    return null;
+  }
+  return { id: raw.id, name: raw.name, symbol: raw.symbol, quoteAsset: raw.quoteAsset };
+}
+
+function parseFlowBucket(raw: unknown): MarketFlowBucket | null {
+  if (!isRecord(raw) || typeof raw.bucket !== 'string') return null;
+  return {
+    bucket: raw.bucket,
+    buyQuantity: num(raw, 'buyQuantity'),
+    sellQuantity: num(raw, 'sellQuantity'),
+    netQuantity: num(raw, 'netQuantity'),
+    buyQuote: num(raw, 'buyQuote'),
+    sellQuote: num(raw, 'sellQuote'),
+    netQuote: num(raw, 'netQuote'),
+    buyTradeCount: num(raw, 'buyTradeCount'),
+    sellTradeCount: num(raw, 'sellTradeCount'),
+  };
+}
+
+function parseFlowPoints(raw: unknown): MarketFlowPoint[] {
+  if (!isArray(raw)) return [];
+  return raw.flatMap((item) =>
+    isRecord(item) && typeof item.time === 'number'
+      ? [
+          {
+            time: item.time,
+            buyQuantity: num(item, 'buyQuantity'),
+            sellQuantity: num(item, 'sellQuantity'),
+            netQuantity: num(item, 'netQuantity'),
+          },
+        ]
+      : []
+  );
+}
+
+function parseFundFlowResponse(raw: unknown): MarketFundFlowResponse {
+  if (!isRecord(raw)) throw new InvalidInputError('Invalid fund flow response');
+  const venue = parseVenueInfo(raw.venue);
+  const totals = parseFlowBucket(raw.totals);
+  const bandsRec = isRecord(raw.bands) ? raw.bands : null;
+  const coverageRec = isRecord(raw.coverage) ? raw.coverage : null;
+  if (!venue || !totals || !bandsRec || !coverageRec) {
+    throw new InvalidInputError('Incomplete fund flow response');
+  }
+  const bands: MarketSizeBands = {
+    mediumFrom: num(bandsRec, 'mediumFrom'),
+    largeFrom: num(bandsRec, 'largeFrom'),
+    quoteAsset: typeof bandsRec.quoteAsset === 'string' ? bandsRec.quoteAsset : venue.quoteAsset,
+  };
+  const coverage: MarketFlowCoverage = {
+    firstTradeAt: typeof coverageRec.firstTradeAt === 'number' ? coverageRec.firstTradeAt : null,
+    lastTradeAt: typeof coverageRec.lastTradeAt === 'number' ? coverageRec.lastTradeAt : null,
+    tradeCount: num(coverageRec, 'tradeCount'),
+    complete: typeof coverageRec.complete === 'boolean' ? coverageRec.complete : false,
+  };
+  return {
+    venue,
+    venues: isArray(raw.venues)
+      ? raw.venues.map(parseVenueInfo).filter((v): v is MarketVenueInfo => v !== null)
+      : [venue],
+    window: typeof raw.window === 'string' ? raw.window : '1d',
+    windows: isArray(raw.windows)
+      ? raw.windows.filter((w): w is string => typeof w === 'string')
+      : [],
+    windowStart: num(raw, 'windowStart'),
+    windowEnd: num(raw, 'windowEnd'),
+    seriesStepMs: num(raw, 'seriesStepMs'),
+    bands,
+    buckets: isArray(raw.buckets)
+      ? raw.buckets.map(parseFlowBucket).filter((b): b is MarketFlowBucket => b !== null)
+      : [],
+    totals,
+    series: parseFlowPoints(raw.series),
+    daily: parseFlowPoints(raw.daily),
+    dailyDays: typeof raw.dailyDays === 'number' ? raw.dailyDays : undefined,
+    dailyStart: typeof raw.dailyStart === 'number' ? raw.dailyStart : undefined,
+    dailyEnd: typeof raw.dailyEnd === 'number' ? raw.dailyEnd : undefined,
+    coverage,
+  };
+}
 
 // The chart renders in pixel space: the SVG viewport and its viewBox are the
 // measured width, so one unit is one pixel. A fixed viewBox scaled by w-full
@@ -140,10 +240,10 @@ function DivergingColumnChart({
                 aria-label={`${point.detail}: net buy volume ${describedValue}`}
                 tabIndex={0}
                 className="cursor-help outline-none"
-                onMouseEnter={() => setActive(index)}
-                onMouseLeave={() => setActive((current) => (current === index ? null : current))}
-                onFocus={() => setActive(index)}
-                onBlur={() => setActive((current) => (current === index ? null : current))}
+                onMouseEnter={() => { setActive(index); }}
+                onMouseLeave={() => { setActive((current) => (current === index ? null : current)); }}
+                onFocus={() => { setActive(index); }}
+                onBlur={() => { setActive((current) => (current === index ? null : current)); }}
               >
                 {/* Full-height hit area so the pointer target is far larger
                     than the mark, which can be only a few pixels tall. */}
@@ -271,11 +371,11 @@ export default function FundFlowPanel(): JSX.Element {
     queryFn: async () => {
       const params = new URLSearchParams({ window: windowId });
       if (venueId) params.set('venue', venueId);
-      const response = await axios.get<MarketFundFlowResponse>(
+      const response = await axios.get<unknown>(
         `${config.handlerUrl}/market/fundflow?${params.toString()}`,
         { timeout: 12_000 }
       );
-      return response.data;
+      return parseFundFlowResponse(response.data);
     },
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
@@ -350,7 +450,7 @@ export default function FundFlowPanel(): JSX.Element {
   const dailyDays = data.dailyDays ?? data.daily.length;
   const dailyNotice = coverageNotice(
     data.coverage,
-    data.dailyStart ?? data.daily[0]?.time ?? data.windowStart
+    data.dailyStart ?? (data.daily.length > 0 ? data.daily[0].time : data.windowStart)
   );
   const dailyEmphasis = (() => {
     const marks = new Set(extremeIndex(dailyPoints));
@@ -379,7 +479,7 @@ export default function FundFlowPanel(): JSX.Element {
               <span className="hidden sm:inline">Venue</span>
               <select
                 value={venueId || data.venue.id}
-                onChange={(event) => setVenueId(event.target.value)}
+                onChange={(event) => { setVenueId(event.target.value); }}
                 className="rounded-md border border-border bg-surface-2 px-2 py-1.5 text-xs text-text-primary outline-none focus:border-accent"
                 aria-label="Trading venue"
               >
@@ -400,7 +500,7 @@ export default function FundFlowPanel(): JSX.Element {
               <button
                 key={option}
                 type="button"
-                onClick={() => setWindowId(option)}
+                onClick={() => { setWindowId(option); }}
                 aria-pressed={option === windowId}
                 className={`min-h-9 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   option === windowId
