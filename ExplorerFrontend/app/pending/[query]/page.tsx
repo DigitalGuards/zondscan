@@ -34,8 +34,8 @@ async function fetchInitialData(page: number): Promise<PaginatedResponse> {
 export async function generateMetadata({ params }: { params: Promise<{ query: string }> }): Promise<Metadata> {
   const resolvedParams = await params;
   const pageNumber = resolvedParams.query || '1';
-  // Self-referencing canonical: there is no /pending index route (only
-  // /pending/<page>), so each paginated page canonicalizes to itself.
+  // Self-referencing canonical: /pending permanently redirects to /pending/1 (only
+  // /pending/<page> renders), so each paginated page canonicalizes to itself.
   const canonicalUrl = `${CANONICAL_ORIGIN}/pending/${pageNumber}`;
 
   return {
