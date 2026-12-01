@@ -61,7 +61,8 @@ const nextConfig = {
     // Browsers and crawlers fetch /favicon.ico and /logo512.png by convention.
     // A ShorScan build serves its own files at those paths. The name check
     // mirrors brandAssetsFor() in app/lib/site.ts (brandAssets.test.tsx pins both).
-    const isShorScan = (process.env.NEXT_PUBLIC_SITE_NAME || '').trim().toLowerCase() === 'shorscan';
+    const siteName = (process.env.NEXT_PUBLIC_SITE_NAME || '').trim().toLowerCase();
+    const isShorScan = siteName === '' || siteName === 'shorscan';
     const brandRoot = isShorScan
       ? [
           { source: '/favicon.ico', destination: '/brand/shorscan/favicon.ico' },

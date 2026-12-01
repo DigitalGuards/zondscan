@@ -1,7 +1,8 @@
 /**
  * Brand switch tests: the site name selects the logo mark, wordmark and icon
- * set. The default name keeps the ZondScan assets, ShorScan gets its own, and
- * the icon files the switch points at exist and have the stated sizes.
+ * set. The default name uses the ShorScan assets, an explicit ZondScan override
+ * keeps the legacy assets, and the icon files the switch points at exist and
+ * have the stated sizes.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,10 +40,10 @@ async function renderBrand(name: string | undefined) {
   });
 }
 
-describe('default site name (ZondScan)', () => {
+describe('legacy ZondScan override', () => {
   let out: Awaited<ReturnType<typeof renderBrand>>;
   beforeAll(async () => {
-    out = await renderBrand(undefined);
+    out = await renderBrand('ZondScan');
   });
 
   it('keeps the image logo and the plain wordmark', () => {
@@ -67,10 +68,10 @@ describe('default site name (ZondScan)', () => {
   });
 });
 
-describe('ShorScan site name', () => {
+describe('default site name (ShorScan)', () => {
   let out: Awaited<ReturnType<typeof renderBrand>>;
   beforeAll(async () => {
-    out = await renderBrand('ShorScan');
+    out = await renderBrand(undefined);
   });
 
   it('shows the inline mark and the two colour wordmark', () => {
@@ -132,7 +133,7 @@ describe('ShorScan share card and mask icon', () => {
     expect(svg).not.toMatch(/fill=|style=|<image/);
   });
 
-  it('keeps the default build on the existing files', async () => {
+  it('keeps the legacy ZondScan override on its existing files', async () => {
     const { brandAssetsFor } = await import('./site');
     const zond = brandAssetsFor('ZondScan');
     expect(zond.ogImage).toBe('/og-image.png');
@@ -141,23 +142,25 @@ describe('ShorScan share card and mask icon', () => {
     expect(zond.eyebrowSuffix).toBe(' · QRL 2.0 · Zond Network');
   });
 
-  it('rewrites the root icon files only in a ShorScan build', async () => {
+  it('rewrites the root icon files in the default and explicit ShorScan builds only', async () => {
     const config = (await import('../../next.config.js')) as {
       default: { rewrites: () => Promise<{ beforeFiles: { source: string; destination: string }[] }> };
     };
     const original = process.env.NEXT_PUBLIC_SITE_NAME;
     try {
       delete process.env.NEXT_PUBLIC_SITE_NAME;
-      expect((await config.default.rewrites()).beforeFiles).toEqual([]);
-      process.env.NEXT_PUBLIC_SITE_NAME = 'ShorScan';
-      const rules = (await config.default.rewrites()).beforeFiles;
-      expect(rules).toEqual([
+      const defaultRules = (await config.default.rewrites()).beforeFiles;
+      expect(defaultRules).toEqual([
         { source: '/favicon.ico', destination: '/brand/shorscan/favicon.ico' },
         { source: '/logo512.png', destination: '/brand/shorscan/logo512.png' },
       ]);
-      for (const rule of rules) {
+      for (const rule of defaultRules) {
         expect(fs.existsSync(path.join(publicDir, rule.destination))).toBe(true);
       }
+      process.env.NEXT_PUBLIC_SITE_NAME = 'ShorScan';
+      expect((await config.default.rewrites()).beforeFiles).toEqual(defaultRules);
+      process.env.NEXT_PUBLIC_SITE_NAME = 'ZondScan';
+      expect((await config.default.rewrites()).beforeFiles).toEqual([]);
     } finally {
       if (original === undefined) delete process.env.NEXT_PUBLIC_SITE_NAME;
       else process.env.NEXT_PUBLIC_SITE_NAME = original;

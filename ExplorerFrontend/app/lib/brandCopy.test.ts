@@ -2,10 +2,9 @@
  * Brand copy tests: the rendered text of every page and component that names
  * the site.
  *
- * Alternate identity (ShorScan): the capture contains no `zondscan` in any
- * letter case, apart from the allowlist below, and carries the configured name.
- * (The default text was proven identical to origin/dev when the copy moved
- * onto lib/site.ts; the source guard in siteIdentity.test.ts keeps it there.)
+ * Default identity (ShorScan): the capture contains no `zond` in any letter
+ * case, apart from the invisible legacy anchor aliases listed below, and
+ * carries the configured name.
  *
  * Not renderable here (state-dependent text): orderbook/fund-flow.tsx error
  * and band-note copy, and the live pairing name inside getQrlConnect(), which
@@ -84,30 +83,25 @@ async function capture(env: SiteEnv) {
 }
 
 /**
- * `zond` mentions that stay in the alternate build on purpose: the public
- * repository links and the `cd zondscan` line of the repository clone
- * command. Element ids and anchors follow the brand slug.
+ * `zond` mentions that stay in the default build on purpose: invisible alias
+ * anchors so historical deep links continue to land on the right section.
+ * Element ids and anchors follow the brand slug.
  */
-const ALLOWED_ALTERNATE_MENTIONS: readonly RegExp[] = [
-  /github\.com\/DigitalGuards\/zondscan/gi,
-  /cd zondscan/g,
+const ALLOWED_DEFAULT_MENTIONS: readonly RegExp[] = [
   // Invisible alias anchors for old deep links (components/LegacyAnchor.tsx).
   /<span id=\\?"[a-z0-9-]*zondscan[a-z0-9-]*\\?" aria-hidden=\\?"true\\?" class=\\?"absolute/g,
 ];
 
-describe('alternate identity (ShorScan)', () => {
+describe('default identity (ShorScan)', () => {
   let out: Record<string, string>;
   beforeAll(async () => {
-    out = await capture({
-      NEXT_PUBLIC_DOMAIN_NAME: 'https://shorscan.com',
-      NEXT_PUBLIC_SITE_NAME: 'ShorScan',
-    });
+    out = await capture({});
   });
 
   it('mentions no zond outside the allowlist', () => {
     const offenders: string[] = [];
     for (const [key, text] of Object.entries(out)) {
-      const stripped = ALLOWED_ALTERNATE_MENTIONS.reduce((acc, re) => acc.replace(re, ''), text);
+      const stripped = ALLOWED_DEFAULT_MENTIONS.reduce((acc, re) => acc.replace(re, ''), text);
       for (const hit of stripped.match(/.{0,40}zond.{0,40}/gi) ?? []) {
         offenders.push(`${key}: ${hit}`);
       }
@@ -115,7 +109,7 @@ describe('alternate identity (ShorScan)', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('uses the configured name', () => {
+  it('uses the default ShorScan name', () => {
     expect(out['component:Footer']).toContain('Shor<span class="text-accent">Scan</span>');
     expect(out['page:learn/page.tsx']).toContain('ShorScan');
     const strings = JSON.parse(out.translations) as Record<string, string>;
@@ -126,16 +120,16 @@ describe('alternate identity (ShorScan)', () => {
 });
 
 describe('pairing name', () => {
-  it('keeps the historical spelling for the default site name', async () => {
+  it('uses ShorScan for the default site name', async () => {
     const name = await withSiteEnv({}, async () => (await import('./site')).PAIRING_NAME);
-    expect(name).toBe('Zondscan');
+    expect(name).toBe('ShorScan');
   });
 
-  it('uses the configured name otherwise', async () => {
+  it('keeps the historical spelling for an explicit ZondScan override', async () => {
     const name = await withSiteEnv(
-      { NEXT_PUBLIC_SITE_NAME: 'ShorScan' },
+      { NEXT_PUBLIC_SITE_NAME: 'ZondScan' },
       async () => (await import('./site')).PAIRING_NAME,
     );
-    expect(name).toBe('ShorScan');
+    expect(name).toBe('Zondscan');
   });
 });

@@ -198,11 +198,11 @@ export default function Page(): JSX.Element {
         <p>
           The whole stack is open source under the MIT license at{' '}
           <a
-            href="https://github.com/DigitalGuards/zondscan"
+            href="https://github.com/DigitalGuards/shorscan"
             target="_blank"
             rel="noopener noreferrer"
           >
-            github.com/DigitalGuards/zondscan
+            github.com/DigitalGuards/shorscan
           </a>
           .
         </p>

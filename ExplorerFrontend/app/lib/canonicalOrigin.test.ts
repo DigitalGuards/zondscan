@@ -25,8 +25,8 @@ const fixture = JSON.parse(
   fs.readFileSync(path.join(__dirname, '__fixtures__/default-site-output.json'), 'utf8'),
 ) as Record<string, unknown>;
 
-const OLD = 'https://zondscan.com';
-const NEW = 'https://shorscan.com';
+const OLD = 'https://shorscan.com';
+const NEW = 'https://explorer.example';
 
 async function collect(env: SiteEnv) {
   return withSiteEnv(env, async () => {

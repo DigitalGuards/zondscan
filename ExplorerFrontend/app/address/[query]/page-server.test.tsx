@@ -72,7 +72,7 @@ describe('address page server requests', () => {
 
     const metadata = await generateMetadata({ params: Promise.resolve({ query: address }) });
 
-    expect(metadata.title).toBe(`${addressTitle} (${primaryName}) | ZondScan`);
+    expect(metadata.title).toBe(`${addressTitle} (${primaryName}) | ShorScan`);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledWith(`/handler/qns/reverse/${address}`, {
       next: { revalidate: 60 },
@@ -96,7 +96,7 @@ describe('address page server requests', () => {
     expect(settled).toBe(false);
     await jest.advanceTimersByTimeAsync(1);
 
-    await expect(loading).resolves.toMatchObject({ title: `${addressTitle} | ZondScan` });
+    await expect(loading).resolves.toMatchObject({ title: `${addressTitle} | ShorScan` });
     expect(fetcher.mock.calls.map(([input]) => input)).toEqual([`/handler/qns/reverse/${address}`]);
     expect(fetcher.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
   });
@@ -106,7 +106,7 @@ describe('address page server requests', () => {
 
     const metadata = await generateMetadata({ params: Promise.resolve({ query: 'ALICE.QRL' }) });
 
-    expect(metadata.title).toBe('alice.qrl QNS Address | ZondScan');
+    expect(metadata.title).toBe('alice.qrl QNS Address | ShorScan');
     expect(metadata.description).toContain('QRL address resolved by QNS name alice.qrl');
     expect(fetcher).not.toHaveBeenCalled();
     expect(headers).not.toHaveBeenCalled();

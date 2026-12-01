@@ -33,7 +33,7 @@ it.each([
     {
       id: 'testnet-v3',
       name: 'QRL Testnet v3 (Private)',
-      href: 'https://zondscan.com',
+      href: 'https://shorscan.com',
       status: id === 'testnet-v3' ? 'active' : 'live',
     },
     {

@@ -66,7 +66,7 @@ for (const width of [390, 1280]) {
     const assertNoClaims = await fixture(page);
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/faucet');
-    await expect(page).toHaveTitle('QRL Testnet v3 Faucet | ZondScan');
+    await expect(page).toHaveTitle('QRL Testnet v3 Faucet | ShorScan');
     await expect(page.getByTestId('captcha-fixture')).toBeVisible();
     const submit = page.getByRole('button', { name: 'Request testnet Quanta' });
     await page

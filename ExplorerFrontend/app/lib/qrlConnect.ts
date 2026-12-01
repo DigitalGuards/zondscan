@@ -12,7 +12,7 @@ let instance: QRLConnectProvider | null = null;
 
 // Default relay URL: the same backend that hosts the dApp example consumes
 // the explorer's host as the relay endpoint, so anyone landing on
-// zondscan.com pairs against the same relay that powers qrlwallet.com.
+// shorscan.com pairs against the same relay that powers qrlwallet.com.
 // VITE-style override matches what dapp-example uses.
 function getRelayUrl(): string {
   if (typeof window !== 'undefined') {

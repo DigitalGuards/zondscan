@@ -303,7 +303,7 @@ func (c *MEXCClient) fetchJSON(
 		return fmt.Errorf("build MEXC %s request: %w", endpoint, err)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "ZondScan-MarketData/1.0")
+	req.Header.Set("User-Agent", "ShorScan-MarketData/1.0")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

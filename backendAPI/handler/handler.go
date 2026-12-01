@@ -172,6 +172,8 @@ func RequestHandler() {
 	// CORS_ALLOW_ORIGINS env var (comma-separated origins). Credentials
 	// are never allowed in either mode.
 	postAllowOrigins := []string{
+		"https://shorscan.com",
+		"https://www.shorscan.com",
 		"https://zondscan.com",
 		"https://www.zondscan.com",
 	}

@@ -301,7 +301,7 @@ export function formatBandLabel(bucket: string): string {
 
 /**
  * Describes what a band covers in quote terms. These thresholds are
- * ZondScan's own, so the UI states them outright rather than implying the
+ * ShorScan's own, so the UI states them outright rather than implying the
  * venue publishes this split.
  */
 export function formatBandRange(bucket: string, bands: MarketSizeBands): string {

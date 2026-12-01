@@ -1,14 +1,14 @@
 /**
  * Site identity tests.
  *
- *  1. Default build: every metadata, JSON-LD, sitemap, robots, manifest,
- *     security.txt and served OpenAPI output equals the zondscan.com output
- *     captured from origin/dev before the identity module existed
- *     (app/lib/__fixtures__/default-site-output.json).
- *  2. Alternate build (ShorScan on shorscan.com): none of those outputs
- *     mention zondscan, apart from the deliberate cross-network links listed
- *     in ALLOWED_ALTERNATE_MENTIONS.
- *  3. Guard: no new hardcoded https://zondscan.com in app/ source.
+ *  1. Default build (ShorScan on shorscan.com): every metadata, JSON-LD,
+ *     sitemap, robots, manifest, security.txt and served OpenAPI output equals
+ *     the pinned fixture (app/lib/__fixtures__/default-site-output.json) and
+ *     mentions no zondscan or zond.
+ *  2. Alternate build (TestScan on explorer.example): none of those outputs
+ *     mention shorscan or zondscan, apart from the open-source repository link
+ *     listed in ALLOWED_ALTERNATE_MENTIONS.
+ *  3. Guard: no new hardcoded shorscan.com or zondscan.com in app/ source.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -28,7 +28,7 @@ const fixture = JSON.parse(
   fs.readFileSync(path.join(__dirname, '__fixtures__/default-site-output.json'), 'utf8'),
 ) as Record<string, unknown>;
 
-const DEFAULT_ORIGIN = 'https://zondscan.com';
+const DEFAULT_ORIGIN = 'https://shorscan.com';
 
 async function collectOutputs(env: SiteEnv) {
   return withSiteEnv(env, async () => {
@@ -106,40 +106,13 @@ describe('default site identity', () => {
     expect(hash).toBe(fixture.openapiSha256);
   });
 
-  it('redirects search to the zondscan.com origin', () => {
-    expect(out.searchRedirect).toBe('https://zondscan.com/block/1');
+  it('redirects search to the shorscan.com origin', () => {
+    expect(out.searchRedirect).toBe('https://shorscan.com/block/1');
   });
 
   it('keeps the footer wordmark', () => {
-    expect(out.footerHtml).toContain('Zond<span class="text-accent">Scan</span>');
-    expect(out.footerHtml).toContain('ZondScan is your gateway to the QRL 2.0 network.');
-  });
-});
-
-/**
- * Case-insensitive `zondscan` mentions that stay in the alternate build on
- * purpose. Each is a link to the explorer of a different network or to the
- * project repository, none is the site's own identity.
- */
-const ALLOWED_ALTERNATE_MENTIONS: readonly RegExp[] = [
-  // Network switcher entry for the zondscan.com testnet explorer lives in
-  // app/lib/navigation.ts and is not part of any collected output. The
-  // API explorer page and FAQ link the open-source repository.
-  /github\.com\/DigitalGuards\/zondscan/gi,
-];
-
-function stripAllowed(text: string): string {
-  return ALLOWED_ALTERNATE_MENTIONS.reduce((acc, re) => acc.replace(re, ''), text);
-}
-
-describe('alternate site identity (ShorScan on shorscan.com)', () => {
-  let out: Awaited<ReturnType<typeof collectOutputs>>;
-  beforeAll(async () => {
-    out = await collectOutputs({
-      DOMAIN_NAME: 'https://shorscan.com',
-      NEXT_PUBLIC_DOMAIN_NAME: 'https://shorscan.com',
-      NEXT_PUBLIC_SITE_NAME: 'ShorScan',
-    });
+    expect(out.footerHtml).toContain('Shor<span class="text-accent">Scan</span>');
+    expect(out.footerHtml).toContain('ShorScan is your gateway to the QRL 2.0 network.');
   });
 
   const surfaces = [
@@ -157,12 +130,12 @@ describe('alternate site identity (ShorScan on shorscan.com)', () => {
   ] as const;
 
   it.each(surfaces)('%s mentions no zondscan', (surface) => {
-    const text = stripAllowed(JSON.stringify(out[surface]));
+    const text = JSON.stringify(out[surface]);
     expect(text.match(/.{0,40}zondscan.{0,40}/gi) ?? []).toEqual([]);
   });
 
   it.each(surfaces)('%s mentions no zond at all', (surface) => {
-    const text = stripAllowed(JSON.stringify(out[surface]));
+    const text = JSON.stringify(out[surface]);
     expect(text.match(/.{0,40}zond.{0,40}/gi) ?? []).toEqual([]);
   });
 
@@ -180,28 +153,74 @@ describe('alternate site identity (ShorScan on shorscan.com)', () => {
     );
     expect(org?.logo).toBe('https://shorscan.com/brand/shorscan/logo512.png');
   });
+});
+
+/**
+ * Case-insensitive `shorscan` mentions that stay in an alternate build on
+ * purpose: links to the open-source repository.
+ */
+const ALLOWED_ALTERNATE_MENTIONS: readonly RegExp[] = [/github\.com\/DigitalGuards\/shorscan/gi];
+
+function stripAllowed(text: string): string {
+  return ALLOWED_ALTERNATE_MENTIONS.reduce((acc, re) => acc.replace(re, ''), text);
+}
+
+describe('alternate site identity (TestScan on explorer.example)', () => {
+  let out: Awaited<ReturnType<typeof collectOutputs>>;
+  beforeAll(async () => {
+    out = await collectOutputs({
+      DOMAIN_NAME: 'https://explorer.example',
+      NEXT_PUBLIC_DOMAIN_NAME: 'https://explorer.example',
+      NEXT_PUBLIC_SITE_NAME: 'TestScan',
+    });
+  });
+
+  const surfaces = [
+    'pages',
+    'layoutMetadata',
+    'sharedMetadata',
+    'structuredData',
+    'sitemap',
+    'robots',
+    'manifest',
+    'securityTxt',
+    'openapi',
+    'footerHtml',
+    'searchRedirect',
+  ] as const;
+
+  it.each(surfaces)('%s mentions no shorscan', (surface) => {
+    const text = stripAllowed(JSON.stringify(out[surface]));
+    expect(text.match(/.{0,40}shorscan.{0,40}/gi) ?? []).toEqual([]);
+  });
+
+  it.each(surfaces)('%s mentions no zondscan', (surface) => {
+    const text = stripAllowed(JSON.stringify(out[surface]));
+    expect(text.match(/.{0,40}zondscan.{0,40}/gi) ?? []).toEqual([]);
+  });
 
   it('uses the configured origin and name', () => {
-    expect(out.sitemap[0]?.url).toBe('https://shorscan.com/');
-    expect(out.robots).toContain('Sitemap: https://shorscan.com/sitemap.xml');
-    expect(out.securityTxt).toContain('Canonical: https://shorscan.com/.well-known/security.txt');
-    expect(out.securityTxt).toContain('# shorscan.com security contact');
+    expect(out.sitemap[0]?.url).toBe('https://explorer.example/');
+    expect(out.robots).toContain('Sitemap: https://explorer.example/sitemap.xml');
+    expect(out.securityTxt).toContain('Canonical: https://explorer.example/.well-known/security.txt');
+    expect(out.securityTxt).toContain('# explorer.example security contact');
     expect(out.manifest).toMatchObject({
-      short_name: 'ShorScan',
-      name: 'ShorScan | QRL 2.0 Explorer',
+      short_name: 'TestScan',
+      name: 'TestScan | QRL 2.0 Explorer',
     });
-    expect((out.layoutMetadata as { title: string }).title).toBe('ShorScan | QRL 2.0 Explorer');
+    expect((out.layoutMetadata as { title: string }).title).toBe('TestScan | QRL 2.0 Explorer');
     expect((out.openapi as { servers: { url: string }[] }).servers[0]?.url).toBe(
-      'https://shorscan.com',
+      'https://explorer.example',
     );
-    expect(out.footerHtml).toContain('Shor<span class="text-accent">Scan</span>');
-    expect(out.searchRedirect).toBe('https://shorscan.com/block/1');
+    expect(out.footerHtml).toContain('Test<span class="text-accent">Scan</span>');
+    expect(out.searchRedirect).toBe('https://explorer.example/block/1');
   });
 });
 
 describe('hardcoded origin guard', () => {
-  // Files that may still name zondscan.com. navigation.ts links the testnet
-  // explorer from the network switcher on purpose. site.ts holds the default.
+  // Files that may name the default origin. navigation.ts lists the testnet
+  // explorer in the network switcher, site.ts holds the default, and
+  // openapi.ts swaps the default origin for alternate builds.
   const ALLOWLIST = new Set([
     'lib/navigation.ts',
     'lib/site.ts',
@@ -222,11 +241,13 @@ describe('hardcoded origin guard', () => {
     return out;
   }
 
-  it('finds no https://zondscan.com in app/ outside the allowlist', () => {
+  it('finds no hardcoded shorscan.com or zondscan.com in app/ outside the allowlist', () => {
     const appDir = path.resolve(__dirname, '..');
     const offenders = sourceFiles(appDir)
       .filter((file) => !ALLOWLIST.has(path.relative(appDir, file).split(path.sep).join('/')))
-      .filter((file) => /https?:\/\/(www\.)?zondscan\.com/.test(fs.readFileSync(file, 'utf8')))
+      .filter((file) =>
+        /https?:\/\/(www\.)?(shorscan|zondscan)\.com/.test(fs.readFileSync(file, 'utf8')),
+      )
       .map((file) => path.relative(appDir, file));
     expect(offenders).toEqual([]);
   });
@@ -246,7 +267,7 @@ describe('generated file routes (force-static)', () => {
 describe('origin resolution', () => {
   it('ignores the runtime DOMAIN_NAME', async () => {
     const out = await collectOutputs({ DOMAIN_NAME: 'http://localhost:3000' });
-    expect(out.searchRedirect).toBe('https://zondscan.com/block/1');
+    expect(out.searchRedirect).toBe('https://shorscan.com/block/1');
     expect(out.sitemap).toEqual(fixture.sitemap);
     expect(out.layoutMetadata).toEqual(fixture.layoutMetadata);
   });
@@ -254,9 +275,9 @@ describe('origin resolution', () => {
   it('reads NEXT_PUBLIC_DOMAIN_NAME even when DOMAIN_NAME differs', async () => {
     const out = await collectOutputs({
       DOMAIN_NAME: 'http://localhost:3000',
-      NEXT_PUBLIC_DOMAIN_NAME: 'https://shorscan.com',
+      NEXT_PUBLIC_DOMAIN_NAME: 'https://explorer.example',
     });
-    expect(out.searchRedirect).toBe('https://shorscan.com/block/1');
+    expect(out.searchRedirect).toBe('https://explorer.example/block/1');
   });
 
   it.each([
@@ -265,11 +286,11 @@ describe('origin resolution', () => {
     ['https://bad host.com', DEFAULT_ORIGIN],
     ['localhost', DEFAULT_ORIGIN],
     ['localhost:3000', DEFAULT_ORIGIN],
-    ['ftp://shorscan.com', DEFAULT_ORIGIN],
+    ['ftp://explorer.example', DEFAULT_ORIGIN],
     ['javascript:alert(1)', DEFAULT_ORIGIN],
-    ['https://shorscan.com/', 'https://shorscan.com'],
-    ['https://shorscan.com/path?q=1#h', 'https://shorscan.com'],
-    ['  https://shorscan.com  ', 'https://shorscan.com'],
+    ['https://explorer.example/', 'https://explorer.example'],
+    ['https://explorer.example/path?q=1#h', 'https://explorer.example'],
+    ['  https://explorer.example  ', 'https://explorer.example'],
     ['http://localhost:3000', 'http://localhost:3000'],
   ])('resolves %j to %s', async (raw, expected) => {
     const { resolveSiteIdentity } = await import('./site');
@@ -290,24 +311,24 @@ describe('translated brand strings', () => {
 
   it('renders the default name identically in every language', async () => {
     const { translate } = await import('./i18n');
-    const name = { name: 'ZondScan' };
-    expect(translate(HOME, 'en', name)).toBe('ZondScan home');
-    expect(translate(HOME, 'zh', name)).toBe('ZondScan 首页');
-    expect(translate(HOME, 'es', name)).toBe('Inicio de ZondScan');
-    expect(translate(HOME, 'ru', name)).toBe('Главная ZondScan');
+    const name = { name: 'ShorScan' };
+    expect(translate(HOME, 'en', name)).toBe('ShorScan home');
+    expect(translate(HOME, 'zh', name)).toBe('ShorScan 首页');
+    expect(translate(HOME, 'es', name)).toBe('Inicio de ShorScan');
+    expect(translate(HOME, 'ru', name)).toBe('Главная ShorScan');
     expect(translate(CHOOSE, 'es', name)).toBe(
-      'Personaliza la apariencia de ZondScan y cómo consultas la cadena. Los cambios se aplican al instante.',
+      'Personaliza la apariencia de ShorScan y cómo consultas la cadena. Los cambios se aplican al instante.',
     );
     expect(translate(CHOOSE, 'en', name)).toBe(
-      'Choose how ZondScan looks and how you read the chain. Changes apply immediately.',
+      'Choose how ShorScan looks and how you read the chain. Changes apply immediately.',
     );
   });
 
   it('carries an alternate name into a non-English language', async () => {
     const { translate } = await import('./i18n');
-    expect(translate(HOME, 'es', { name: 'ShorScan' })).toBe('Inicio de ShorScan');
-    expect(translate(CHOOSE, 'ru', { name: 'ShorScan' })).toBe(
-      'Настройте оформление ShorScan и отображение данных блокчейна. Изменения применяются сразу.',
+    expect(translate(HOME, 'es', { name: 'TestScan' })).toBe('Inicio de TestScan');
+    expect(translate(CHOOSE, 'ru', { name: 'TestScan' })).toBe(
+      'Настройте оформление TestScan и отображение данных блокчейна. Изменения применяются сразу.',
     );
   });
 });
@@ -323,14 +344,8 @@ describe('hardcoded brand name guard', () => {
 
   // Mentions that stay on purpose, each stripped from a line before matching.
   const ALLOWED_PATTERNS: readonly RegExp[] = [
-    // The public repository link.
-    /github\.com\/DigitalGuards\/zondscan(\.git)?/gi,
-    // The clone instruction shown next to the repository link.
-    /cd zondscan\b/g,
-    // Logo image file names in public/.
+    // Legacy logo image file names in public/ used only by ZondScan override builds.
     /ZondScan_Logo\w*\.\w+/g,
-    // Network switcher entry that links to the zondscan.com explorer.
-    /href: 'https:\/\/zondscan\.com'/g,
   ];
 
   function sourceFiles(dir: string, out: string[] = []): string[] {

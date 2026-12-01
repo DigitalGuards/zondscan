@@ -1,8 +1,8 @@
 import { isOneOf, isRecord } from './guards';
 import { BRAND_SLUG } from './site';
 
-// Storage key and event name carry the brand slug: `zondscan.preferences.v1`
-// in the default build, `shorscan.preferences.v1` in a ShorScan build.
+// Storage key and event name carry the brand slug: `shorscan.preferences.v1`
+// in the default build, `zondscan.preferences.v1` in a ZondScan override build.
 export const PREFERENCES_KEY = `${BRAND_SLUG}.preferences.v1`;
 export const PREFERENCES_EVENT = `${BRAND_SLUG}:preferences`;
 

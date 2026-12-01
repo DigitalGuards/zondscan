@@ -121,7 +121,7 @@ func loadMetadataServiceConfig() metadataServiceConfig {
 		cfg.refreshTTL = 0
 	}
 	// Default to the myqrlwallet backend's IPFS proxy. It already enforces
-	// CID validation + size caps + timeouts; pointing zondscan at it gives
+	// CID validation + size caps + timeouts; pointing ShorScan at it gives
 	// the indexer the same protections without re-implementing them.
 	if cfg.gatewayURL == "" {
 		cfg.gatewayURL = "https://qrlwallet.com/api/ipfs/"

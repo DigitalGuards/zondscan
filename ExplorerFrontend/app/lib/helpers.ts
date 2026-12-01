@@ -1443,7 +1443,7 @@ export function compactTokenIDLabel(tokenID: string, maxLen = 5): string {
 /**
  * Normalise an ABI-decoded value tree to use the canonical Q-prefix for
  * QRL v2 addresses. Historical decoders emitted the legacy Z prefix for
- * `address` outputs, while every current zondscan surface uses Q. Mutually
+ * `address` outputs, while every current ShorScan surface uses Q. Mutually
  * recursive on array types so nested shapes like `address[][]` flatten
  * correctly.
  */

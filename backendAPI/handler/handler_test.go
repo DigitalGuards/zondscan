@@ -13,7 +13,7 @@ func TestCORSMiddlewareRejectsDisallowedPOSTOriginBeforeHandler(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	called := false
 	router := gin.New()
-	router.Use(corsMiddleware([]string{"https://zondscan.com"}))
+	router.Use(corsMiddleware([]string{"https://shorscan.com", "https://zondscan.com"}))
 	router.POST("/cost", func(c *gin.Context) {
 		called = true
 		c.Status(http.StatusNoContent)
@@ -35,7 +35,7 @@ func TestCORSMiddlewareRejectsDisallowedPOSTOriginBeforeHandler(t *testing.T) {
 func TestCORSMiddlewareAllowsTrustedBrowserAndOriginlessClients(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.Use(corsMiddleware([]string{"https://zondscan.com"}))
+	router.Use(corsMiddleware([]string{"https://shorscan.com", "https://zondscan.com"}))
 	router.POST("/cost", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 
 	for _, test := range []struct {
@@ -43,7 +43,8 @@ func TestCORSMiddlewareAllowsTrustedBrowserAndOriginlessClients(t *testing.T) {
 		origin string
 		acao   string
 	}{
-		{name: "site", origin: "https://zondscan.com", acao: "https://zondscan.com"},
+		{name: "shorscan", origin: "https://shorscan.com", acao: "https://shorscan.com"},
+		{name: "legacy site", origin: "https://zondscan.com", acao: "https://zondscan.com"},
 		{name: "extension", origin: "chrome-extension://install-id", acao: "chrome-extension://install-id"},
 		{name: "server client"},
 	} {
@@ -67,7 +68,7 @@ func TestCORSMiddlewareAllowsTrustedBrowserAndOriginlessClients(t *testing.T) {
 func TestCORSMiddlewareRejectsDisallowedPOSTPreflight(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	router.Use(corsMiddleware([]string{"https://zondscan.com"}))
+	router.Use(corsMiddleware([]string{"https://shorscan.com", "https://zondscan.com"}))
 
 	request := httptest.NewRequest(http.MethodOptions, "/cost", nil)
 	request.Header.Set("Origin", "https://attacker.example")

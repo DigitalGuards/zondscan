@@ -54,7 +54,7 @@ function renderHeader(network: string): {
     jest.requireActual<typeof import('react-dom/server')>('react-dom/server');
   const { default: SiteHeader } = jest.requireActual<typeof import('./SiteHeader')>('./SiteHeader');
   const html = renderToStaticMarkup(React.createElement(SiteHeader));
-  const subtitle = html.match(/>ZondScan<\/span>\s*<span[^>]*>([^<]*)<\/span>/)?.[1];
+  const subtitle = html.match(/Shor<span[^>]*>Scan<\/span><\/span>\s*<span[^>]*>([^<]*)<\/span>/)?.[1];
   const gasAnchor = html.match(/<a\b(?=[^>]*href="\/gas")[^>]*>/)?.[0];
   return { subtitle, gasTitle: gasAnchor?.match(/\btitle="([^"]*)"/)?.[1] };
 }
