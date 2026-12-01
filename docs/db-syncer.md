@@ -1,6 +1,6 @@
 # QRL2MongoDB - Blockchain Database Synchronizer
 
-Comprehensive documentation for the QRL Zond blockchain synchronizer that powers [zondscan.com](https://zondscan.com). This service connects to a QRL Zond node via JSON-RPC, fetches blocks and transactions, and writes them to MongoDB (database: `qrldata-z`).
+Comprehensive documentation for the QRL 2.0 blockchain synchronizer that powers [shorscan.com](https://shorscan.com). This service connects to a QRL 2.0 node via JSON-RPC, fetches blocks and transactions, and writes them to MongoDB (database: `qrldata-z`).
 
 **Source location:** `QRL2MongoDB/`
 

@@ -223,7 +223,7 @@ export default function ApiReference({ sections }: { sections: TagSectionData[] 
           id="endpoint-filter"
           type="search"
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onChange={(e) => { setFilter(e.target.value); }}
           placeholder="Filter by path or summary"
           className="input w-full sm:max-w-md text-sm"
         />

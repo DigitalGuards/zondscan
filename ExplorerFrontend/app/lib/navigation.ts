@@ -119,7 +119,7 @@ export type ExplorerNetworkStatus = 'active' | 'live' | 'planned';
 
 /**
  * The network this build serves. Set NEXT_PUBLIC_EXPLORER_NETWORK at build
- * time for future mainnet builds. QRL v3 is the default at zondscan.com.
+ * time for future mainnet builds. QRL v3 is the default at shorscan.com.
  */
 export const CURRENT_EXPLORER_NETWORK: ExplorerNetworkId =
   process.env.NEXT_PUBLIC_EXPLORER_NETWORK === 'mainnet'
@@ -131,7 +131,7 @@ const EXPLORER_NETWORK_CATALOG: ReadonlyArray<{
   name: string;
   href: string | null;
 }> = [
-  { id: 'testnet-v3', name: 'QRL Testnet v3 (Private)', href: 'https://zondscan.com' },
+  { id: 'testnet-v3', name: 'QRL Testnet v3 (Private)', href: 'https://shorscan.com' },
   { id: 'mainnet', name: 'QRL Mainnet', href: null },
 ];
 

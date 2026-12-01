@@ -4,7 +4,7 @@ const address = `Q${'ab'.repeat(64)}`;
 
 describe('VM64 ABI capability gate', () => {
   it('accepts the locally composed VM64 dependency', () => {
-    expect(() => assertVm64AbiSupport()).not.toThrow();
+    expect(() => { assertVm64AbiSupport(); }).not.toThrow();
   });
 
   it('accepts a codec that round-trips one full 64-byte address word', () => {

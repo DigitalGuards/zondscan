@@ -789,7 +789,7 @@ function dataUintArray(dataBody: string, arrCharOffset: number): string[] | null
  *     topics.length to pick the right decoder + standard tag.
  */
 export function decodeEventLog(topics: string[], data: string, abi?: string): DecodedEvent | null {
-  if (!topics || topics.length === 0) return null;
+  if (topics.length === 0) return null;
   const sig = (topics[0] || '').toLowerCase();
   const dataBody = normaliseDataBody(data);
   if (dataBody === null) return null;
@@ -1022,7 +1022,7 @@ function canonicaliseAbiType(t: string | undefined): string {
 // Compute the canonical event signature ("Transfer(address,address,uint256)")
 // and its keccak256 topic hash for an ABI entry.
 function eventSignatureAndHash(entry: AbiEventEntry): { signature: string; hash: string } | null {
-  if (!entry || !entry.name || !isArray(entry.inputs)) return null;
+  if (!entry.name || !isArray(entry.inputs)) return null;
   const types = entry.inputs.map((i) => canonicaliseAbiType(i.type)).filter(Boolean);
   if (types.length !== entry.inputs.length) return null;
   const sig = `${entry.name}(${types.join(',')})`;
@@ -1106,7 +1106,7 @@ function decodeEventViaAbi(topics: string[], data: string, abiJson: string): Dec
   for (const raw of parsed) {
     if (!isAbiEntry(raw)) continue;
     const entry = raw;
-    if (!entry || entry.type !== 'event' || entry.anonymous) continue;
+    if (entry.type !== 'event' || entry.anonymous) continue;
     const sig = eventSignatureAndHash(entry);
     if (!sig || sig.hash !== targetTopic) continue;
 
@@ -1191,7 +1191,7 @@ export interface DecodedFunctionCall {
 // hashing rules as eventSignatureAndHash, but truncated to the first
 // 4 bytes (8 hex chars) per the Solidity / EVM convention.
 function functionSelector(entry: AbiFunctionEntry): { signature: string; selector: string } | null {
-  if (!entry || !entry.name || !isArray(entry.inputs)) return null;
+  if (!entry.name || !isArray(entry.inputs)) return null;
   const types = entry.inputs.map((i) => canonicaliseAbiType(i.type)).filter(Boolean);
   if (types.length !== entry.inputs.length) return null;
   const sig = `${entry.name}(${types.join(',')})`;
@@ -1289,7 +1289,7 @@ export function decodeContractCall(
   for (const raw of parsed) {
     if (!isAbiEntry(raw)) continue;
     const entry = raw;
-    if (!entry || entry.type !== 'function') continue;
+    if (entry.type !== 'function') continue;
     const matched = functionSelector(entry);
     if (!matched || matched.selector !== selector) continue;
 
@@ -1431,7 +1431,7 @@ export function formatTokenAmount(
  * been fetched yet and we render an id-based placeholder.
  */
 export function compactTokenIDLabel(tokenID: string, maxLen = 5): string {
-  const s = (tokenID ?? '').trim();
+  const s = tokenID.trim();
   if (!s) return '?';
   if (s.length <= maxLen) return s;
   // Show the first chunk + the last 2 chars + an ellipsis between them.
@@ -1443,7 +1443,7 @@ export function compactTokenIDLabel(tokenID: string, maxLen = 5): string {
 /**
  * Normalise an ABI-decoded value tree to use the canonical Q-prefix for
  * QRL v2 addresses. Historical decoders emitted the legacy Z prefix for
- * `address` outputs, while every current zondscan surface uses Q. Mutually
+ * `address` outputs, while every current ShorScan surface uses Q. Mutually
  * recursive on array types so nested shapes like `address[][]` flatten
  * correctly.
  */

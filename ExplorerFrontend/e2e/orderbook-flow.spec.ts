@@ -150,7 +150,7 @@ for (const width of [320, 390, 640, 1440]) {
     });
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/orderbook');
-    await expect(page).toHaveTitle('QRL Order Book | ZondScan');
+    await expect(page).toHaveTitle('QRL Order Book | ShorScan');
     const panel = page.getByRole('region', { name: 'Fund flow analysis' });
     await expect(panel.getByText('Net buy volume, 24H', { exact: true })).toBeVisible();
     expect(await page.locator('#main-content').innerText()).not.toMatch(
@@ -233,7 +233,7 @@ for (const width of [320, 390, 640, 1440]) {
         name: 'Daily net buy volume, last 30 days',
       })
     ).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => { window.scrollTo(0, 0); });
     await page.screenshot({
       path: testInfo.outputPath(`orderbook-${width}-dark.png`),
       fullPage: true,
@@ -247,7 +247,7 @@ for (const width of [320, 390, 640, 1440]) {
       style: 'nextjs-portal { display: none !important; }',
     });
     await page.setViewportSize({ width, height: 1000 });
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => { window.scrollTo(0, 0); });
     await page.screenshot({
       path: testInfo.outputPath(`orderbook-${width}-light.png`),
       fullPage: true,

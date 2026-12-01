@@ -1,5 +1,5 @@
 // Package qns implements the fail-closed QNS resolution protocol
-// used by the Zondscan backend.
+// used by the ShorScan backend.
 package qns
 
 import (

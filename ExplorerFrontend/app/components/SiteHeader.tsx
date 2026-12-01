@@ -107,7 +107,7 @@ function DesktopMenu({ group, pathname, open, onOpen, onClose }: DesktopMenuProp
       panel.style.maxHeight = `${Math.max(0, window.innerHeight - panel.getBoundingClientRect().top - 12)}px`;
     }
   }, [open]);
-  useEffect(() => () => clearTimeout(closeTimer.current), []);
+  useEffect(() => () => { clearTimeout(closeTimer.current); }, []);
   useEffect(() => {
     if (!open) return;
     if (pendingFocus.current) {
@@ -169,15 +169,15 @@ function DesktopMenu({ group, pathname, open, onOpen, onClose }: DesktopMenuProp
           element.getClientRects().length > 0
       );
       const index = focusable.findIndex((element) => element === buttonRef.current);
-      const target = focusable[index + (event.shiftKey ? -1 : 1)];
-      if (target) {
+      const nextIndex = index + (event.shiftKey ? -1 : 1);
+      if (nextIndex >= 0 && nextIndex < focusable.length) {
         event.preventDefault();
-        target.focus();
+        focusable[nextIndex].focus();
       }
       onClose();
     } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const matchingItem = [...items.slice(current + 1), ...items.slice(0, current + 1)].find(
-        (item) => item.textContent?.trim().toLowerCase().startsWith(event.key.toLowerCase())
+        (item) => item.textContent.trim().toLowerCase().startsWith(event.key.toLowerCase())
       );
       if (matchingItem) {
         event.preventDefault();
@@ -283,7 +283,7 @@ export default function SiteHeader() {
       if (desktop.matches) setMobileOpen(false);
     };
     desktop.addEventListener('change', closeOnDesktop);
-    return () => desktop.removeEventListener('change', closeOnDesktop);
+    return () => { desktop.removeEventListener('change', closeOnDesktop); };
   }, []);
 
   useEffect(() => {
@@ -346,7 +346,7 @@ export default function SiteHeader() {
         ?.focus();
     };
     window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
+    return () => { window.removeEventListener('keydown', listener); };
   }, [pageSearchVisible, mobileOpen]);
 
   return (
@@ -363,7 +363,7 @@ export default function SiteHeader() {
               className={`order-3 col-span-2 min-w-0 md:order-2 md:col-span-1 md:ml-auto md:w-full md:max-w-md ${showHeaderSearch ? '' : 'hidden md:block md:invisible'}`}
               inert={!showHeaderSearch}
               aria-hidden={!showHeaderSearch}
-              onFocusCapture={() => setSearchFocused(true)}
+              onFocusCapture={() => { setSearchFocused(true); }}
               onBlurCapture={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget)) setSearchFocused(false);
               }}
@@ -437,9 +437,9 @@ export default function SiteHeader() {
                 group={group}
                 pathname={pathname}
                 open={desktopMenu === group.name}
-                onOpen={() => setDesktopMenu(group.name)}
+                onOpen={() => { setDesktopMenu(group.name); }}
                 onClose={() =>
-                  setDesktopMenu((current) => (current === group.name ? null : current))
+                  { setDesktopMenu((current) => (current === group.name ? null : current)); }
                 }
               />
             ))}

@@ -30,7 +30,7 @@ function downloadCSV(data: Record<string, string | number>[], fileName: string):
   URL.revokeObjectURL(link.href);
 }
 
-export function DownloadBtn({ data = [], fileName, getData }: DownloadBtnProps): JSX.Element {
+export function DownloadBtn({ data, fileName, getData }: DownloadBtnProps): JSX.Element {
   // Guards double-clicks while a getData provider is fetching the full
   // history; also swaps the label so the wait is visible.
   const [busy, setBusy] = useState(false);
@@ -39,7 +39,7 @@ export function DownloadBtn({ data = [], fileName, getData }: DownloadBtnProps):
     e.preventDefault();
     if (busy) return;
 
-    let datas = data?.length ? data : [];
+    let datas = data.length ? data : [];
     if (getData) {
       setBusy(true);
       try {
@@ -101,14 +101,14 @@ export function DownloadBtn({ data = [], fileName, getData }: DownloadBtnProps):
   );
 }
 
-export function DownloadBtnInternal({ data = [], fileName, getData }: DownloadBtnInternalProps): JSX.Element {
+export function DownloadBtnInternal({ data, fileName, getData }: DownloadBtnInternalProps): JSX.Element {
   const [busy, setBusy] = useState(false);
 
   const handleDownload = async (e: MouseEvent<HTMLButtonElement>): Promise<void> => {
     e.preventDefault();
     if (busy) return;
 
-    let datas = data?.length ? data : [];
+    let datas = data.length ? data : [];
     if (getData) {
       setBusy(true);
       try {

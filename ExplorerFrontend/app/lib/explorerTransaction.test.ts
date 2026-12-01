@@ -5,11 +5,11 @@ const HASH = `0x${'12'.repeat(32)}`;
 const TX = { from: `Q${'1'.repeat(128)}`, to: `Q${'2'.repeat(128)}`, data: '0x01020304' };
 
 function providerFixture(chain = '0x301825', genesis: unknown = { number: '0x0', hash: GENESIS }) {
-  const request = jest.fn(async ({ method }: { method: string }): Promise<unknown> => {
-    if (method === 'qrl_chainId') return chain;
-    if (method === 'qrl_getBlockByNumber') return genesis;
-    if (method === 'qrl_sendTransaction') return HASH;
-    throw new Error('Unexpected wallet request');
+  const request = jest.fn(({ method }: { method: string }): Promise<unknown> => {
+    if (method === 'qrl_chainId') return Promise.resolve(chain);
+    if (method === 'qrl_getBlockByNumber') return Promise.resolve(genesis);
+    if (method === 'qrl_sendTransaction') return Promise.resolve(HASH);
+    return Promise.reject(new Error('Unexpected wallet request'));
   });
   return { request };
 }
@@ -50,7 +50,7 @@ describe('explorer contract write network binding', () => {
   it('does not reuse an earlier network qualification', async () => {
     const provider = providerFixture();
     await sendExplorerTransaction(provider, TX);
-    provider.request.mockImplementation(async () => '0x539');
+    provider.request.mockImplementation(() => Promise.resolve('0x539'));
     await expect(sendExplorerTransaction(provider, TX)).rejects.toThrow(/network mismatch/);
     expect(
       provider.request.mock.calls.filter(([args]) => args.method === 'qrl_sendTransaction')

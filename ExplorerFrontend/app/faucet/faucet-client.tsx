@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent, ChangeEvent } from 'react';
+import type { SyntheticEvent, ChangeEvent } from 'react';
 import Link from 'next/link';
 import Script from 'next/script';
 
@@ -74,7 +74,7 @@ export default function FaucetClient(): JSX.Element {
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => { controller.abort(); }, 15000);
     fetch('/faucet/claim', { cache: 'no-store', signal: controller.signal })
       .then((r) => {
         if (!r.ok) throw new Error('Status request failed');
@@ -94,7 +94,7 @@ export default function FaucetClient(): JSX.Element {
           setLoadingStatus(false);
         }
       })
-      .finally(() => clearTimeout(timer));
+      .finally(() => { clearTimeout(timer); });
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -130,7 +130,7 @@ export default function FaucetClient(): JSX.Element {
           setCaptchaToken(token);
           if (token) setCaptchaError(null);
         },
-        () => setCaptchaError('Captcha verification failed. Please try again.')
+        () => { setCaptchaError('Captcha verification failed. Please try again.'); }
       );
       disposeWidgetRef.current = dispose;
     }, 0);
@@ -143,7 +143,7 @@ export default function FaucetClient(): JSX.Element {
     };
   }, [status, scriptReady, captchaAttempt]);
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+  const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
     if (submittingRef.current || !status?.configured) return;
     if (status.captchaEnabled && (!status.turnstileSiteKey || !tokenRef.current || captchaError))
@@ -237,7 +237,7 @@ export default function FaucetClient(): JSX.Element {
       {status?.configured && status.captchaEnabled && status.turnstileSiteKey && (
         <Script
           src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-          onReady={() => setScriptReady(true)}
+          onReady={() => { setScriptReady(true); }}
           onError={() => {
             disposeWidgetRef.current?.();
             tokenRef.current = '';
@@ -273,7 +273,12 @@ export default function FaucetClient(): JSX.Element {
               </div>
             </div>
           ) : (
-            <form className="flex flex-col items-center space-y-6" onSubmit={handleSubmit}>
+            <form
+              className="flex flex-col items-center space-y-6"
+              onSubmit={(e) => {
+                void handleSubmit(e);
+              }}
+            >
               <div className="relative w-full">
                 <input
                   aria-label="QRL address"
@@ -288,7 +293,7 @@ export default function FaucetClient(): JSX.Element {
                 />
               </div>
 
-              {status?.captchaEnabled && <div ref={turnstileRef} className="self-center" />}
+              {status.captchaEnabled && <div ref={turnstileRef} className="self-center" />}
 
               {captchaError && (
                 <div role="alert" className="text-sm text-error">
@@ -329,7 +334,7 @@ export default function FaucetClient(): JSX.Element {
                 type="submit"
                 disabled={
                   isLoading ||
-                  (status?.captchaEnabled === true && (!captchaToken || !!captchaError))
+                  (status.captchaEnabled && (!captchaToken || !!captchaError))
                 }
                 className="w-full px-6 py-3 bg-accent text-background font-semibold rounded-lg hover:bg-accent-hover hover:shadow-glow-accent transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg"
               >

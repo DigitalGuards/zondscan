@@ -81,8 +81,9 @@ export default function ConnectButton({ onAccount, onProvider }: ConnectButtonPr
     providerRef.current = qrl;
     onProvider?.(qrl);
     // Notify the parent once on mount if we already restored an account
-    // from the stored session via the useState initializer above.
-    if (account) onAccount?.(account);
+    // from the stored session.
+    const restoredAccount = getRestorableWalletSession(qrl).account;
+    if (restoredAccount) onAccount?.(restoredAccount);
 
     const authorizeAccount = () => {
       if (authorizationRef.current) return;
@@ -96,7 +97,7 @@ export default function ConnectButton({ onAccount, onProvider }: ConnectButtonPr
           setOpen(false);
           setUri(null);
         })
-        .catch(async (e) => {
+        .catch(async (e: unknown) => {
           const authorizationError =
             e instanceof Error ? e.message : 'Wallet account authorization failed';
           if (active) {
@@ -123,7 +124,7 @@ export default function ConnectButton({ onAccount, onProvider }: ConnectButtonPr
     };
     const onConnect = () => {
       setStatus(ConnectionStatus.CONNECTED);
-      void authorizeAccount();
+      authorizeAccount();
     };
     const onAccountsChanged = (accounts: string[]) => {
       if (accounts.length === 0) {
@@ -154,7 +155,7 @@ export default function ConnectButton({ onAccount, onProvider }: ConnectButtonPr
       setAccount(null);
       onAccount?.(null);
     };
-    const onStatusChanged = (s: ConnectionStatus) => setStatus(s);
+    const onStatusChanged = (s: ConnectionStatus) => { setStatus(s); };
 
     qrl.on('connect', onConnect);
     qrl.on('accountsChanged', onAccountsChanged);
@@ -168,8 +169,6 @@ export default function ConnectButton({ onAccount, onProvider }: ConnectButtonPr
       qrl.off('disconnect', onDisconnect);
       qrl.off('statusChanged', onStatusChanged);
     };
-    // `account` is read once at mount only, listing it would re-attach
-    // listeners on every account change, which is wrong.
   }, [onAccount, onProvider]);
 
   const openPairing = useCallback(async () => {
@@ -242,7 +241,9 @@ export default function ConnectButton({ onAccount, onProvider }: ConnectButtonPr
           </span>
           <button
             type="button"
-            onClick={disconnect}
+            onClick={() => {
+              void disconnect();
+            }}
             className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-card-gradient border border-border hover:border-accent text-xs text-text-secondary hover:text-accent transition-colors"
           >
             Disconnect
@@ -257,7 +258,9 @@ export default function ConnectButton({ onAccount, onProvider }: ConnectButtonPr
     <>
       <button
         type="button"
-        onClick={openPairing}
+        onClick={() => {
+          void openPairing();
+        }}
         className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-accent text-background text-xs font-medium hover:bg-accent-hover transition-colors"
       >
         Connect Wallet
@@ -272,7 +275,7 @@ export default function ConnectButton({ onAccount, onProvider }: ConnectButtonPr
         >
           <div
             className="max-w-sm w-full rounded-xl border border-border bg-card-gradient p-4 md:p-5 space-y-3"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); }}
           >
             <div className="flex items-center justify-between">
               <h3 className="text-sm md:text-base font-semibold text-text-primary">
@@ -312,7 +315,9 @@ export default function ConnectButton({ onAccount, onProvider }: ConnectButtonPr
               <span className="text-text-secondary">{STATUS_LABEL[status]}</span>
               <button
                 type="button"
-                onClick={newConnection}
+                onClick={() => {
+                  void newConnection();
+                }}
                 className="text-accent hover:text-accent-hover"
               >
                 New connection

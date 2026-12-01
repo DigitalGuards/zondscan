@@ -10,6 +10,7 @@ import {
   getPaginationRowModel,
   useReactTable,
 } from '@tanstack/react-table';
+import { isArray, isRecord } from '../../../lib/guards';
 import { formatTokenAmount } from '../../../lib/helpers';
 import { canonicalizeQrlAddress } from '../../../lib/qrlAddress';
 import DebouncedInput from '../../../components/DebouncedInput';
@@ -42,6 +43,19 @@ interface TokenBalanceRow {
   tokenID?: string;
 }
 
+function parseTokenBalanceRow(raw: unknown): TokenBalanceRow | null {
+  if (!isRecord(raw)) return null;
+  return {
+    contractAddress: typeof raw.contractAddress === 'string' ? raw.contractAddress : '',
+    balance: typeof raw.balance === 'string' ? raw.balance : '',
+    name: typeof raw.name === 'string' ? raw.name : undefined,
+    symbol: typeof raw.symbol === 'string' ? raw.symbol : undefined,
+    decimals: typeof raw.decimals === 'number' ? raw.decimals : undefined,
+    tokenStandard: typeof raw.tokenStandard === 'string' ? raw.tokenStandard : undefined,
+    tokenID: typeof raw.tokenID === 'string' ? raw.tokenID : undefined,
+  };
+}
+
 const columnHelper = createColumnHelper<TokenBalanceRow>();
 
 interface TokensPanelProps {
@@ -63,17 +77,25 @@ export default function TokensPanel({ address, onLoaded }: TokensPanelProps): JS
   const pagination = { pageIndex: pageParam - 1, pageSize: PAGE_SIZE };
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     setRows([]);
     setLoaded(false);
     setError(null);
     setFilter('');
     setLoading(true);
-    (async () => {
+    void (async () => {
       try {
-        const res = await axios.get(`${config.handlerUrl}/address/${address}/tokens`);
-        if (cancelled) return;
-        const arr: TokenBalanceRow[] = Array.isArray(res.data?.tokens) ? res.data.tokens : [];
+        const res = await axios.get<unknown>(`${config.handlerUrl}/address/${address}/tokens`, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        const payload = isRecord(res.data) ? res.data : null;
+        const arr: TokenBalanceRow[] =
+          payload && isArray(payload.tokens)
+            ? payload.tokens
+                .map(parseTokenBalanceRow)
+                .filter((row): row is TokenBalanceRow => row !== null)
+            : [];
         // /address/:addr/tokens returns ERC-20 balances AND legacy untagged
         // rows from before tokenStandard existed. Filter to ERC-20 / untagged
         // so NFT rows (which have their own panel) don't appear twice.
@@ -88,15 +110,15 @@ export default function TokensPanel({ address, onLoaded }: TokensPanelProps): JS
         setLoaded(true);
         onLoaded?.(next.length);
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         console.error('Failed to load tokens:', err);
         setError('Failed to load tokens');
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [address, onLoaded]);
 
@@ -177,7 +199,7 @@ export default function TokensPanel({ address, onLoaded }: TokensPanelProps): JS
           <DebouncedInput
             value={filter}
             onChange={(v) => {
-              setFilter(String(v));
+              setFilter(v);
               // Manual reset since autoResetPageIndex is off: a new search
               // starts from page 1.
               setPageParam(1);
@@ -204,10 +226,10 @@ export default function TokensPanel({ address, onLoaded }: TokensPanelProps): JS
         pageCount={table.getPageCount()}
         canPrev={table.getCanPreviousPage()}
         canNext={table.getCanNextPage()}
-        goFirst={() => table.setPageIndex(0)}
-        goPrev={() => table.previousPage()}
-        goNext={() => table.nextPage()}
-        goLast={() => table.setPageIndex(table.getPageCount() - 1)}
+        goFirst={() => { table.setPageIndex(0); }}
+        goPrev={() => { table.previousPage(); }}
+        goNext={() => { table.nextPage(); }}
+        goLast={() => { table.setPageIndex(table.getPageCount() - 1); }}
       />
     </div>
   );

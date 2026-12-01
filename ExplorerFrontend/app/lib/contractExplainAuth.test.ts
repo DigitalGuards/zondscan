@@ -108,8 +108,8 @@ describe('contract explanation challenge signing', () => {
   }
 
   it('checks account and chain on both sides of local signature verification', async () => {
-    const request = jest.fn(async ({ method }: { method: string }) =>
-      method === 'qrl_chainId' ? '0x539' : signedResult(),
+    const request = jest.fn(({ method }: { method: string }) =>
+      Promise.resolve(method === 'qrl_chainId' ? '0x539' : signedResult()),
     );
     const provider = { request, getAccounts: () => [SIGNER] };
 
@@ -136,8 +136,8 @@ describe('contract explanation challenge signing', () => {
   it('aborts if the connected account changes after signing', async () => {
     let accountRead = 0;
     const provider = {
-      request: jest.fn(async ({ method }: { method: string }) =>
-        method === 'qrl_chainId' ? '0x539' : signedResult(),
+      request: jest.fn(({ method }: { method: string }) =>
+        Promise.resolve(method === 'qrl_chainId' ? '0x539' : signedResult()),
       ),
       getAccounts: () => {
         accountRead += 1;
@@ -153,8 +153,8 @@ describe('contract explanation challenge signing', () => {
   it('fails closed when local bound verification rejects the proof', async () => {
     jest.mocked(verifyMessageForSigner).mockReturnValueOnce(false);
     const provider = {
-      request: jest.fn(async ({ method }: { method: string }) =>
-        method === 'qrl_chainId' ? '0x539' : signedResult(),
+      request: jest.fn(({ method }: { method: string }) =>
+        Promise.resolve(method === 'qrl_chainId' ? '0x539' : signedResult()),
       ),
       getAccounts: () => [SIGNER],
     };

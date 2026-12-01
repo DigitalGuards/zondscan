@@ -22,7 +22,7 @@ import {
 } from '../../lib/helpers';
 import { slotAtTimestamp } from '../../lib/chainTiming';
 import { useChainTiming } from '../../lib/useChainTiming';
-import { isRecord } from '../../lib/guards';
+import { isArray, isRecord } from '../../lib/guards';
 import {
   formatShorToQuanta,
   formatWeiCompact,
@@ -91,6 +91,42 @@ type Block = {
   withdrawalsRoot: string;
 };
 
+type TxActivitySummary = { tokenTransfers: number; internalCalls: number };
+
+function readString(record: Record<string, unknown>, key: string, fallback = ''): string {
+  const val = record[key];
+  return typeof val === 'string' && val.length > 0 ? val : fallback;
+}
+
+function parseBlockTransactions(value: unknown): Block['transactions'] {
+  if (!isArray(value)) return [];
+  const rows: Block['transactions'] = [];
+  for (const item of value) {
+    if (!isRecord(item)) continue;
+    rows.push({
+      hash: readString(item, 'hash'),
+      from: readString(item, 'from'),
+      to: readString(item, 'to'),
+      value: readString(item, 'value', '0x0'),
+      status: typeof item.status === 'string' ? item.status : undefined,
+      revertReason: typeof item.revertReason === 'string' ? item.revertReason : undefined,
+    });
+  }
+  return rows;
+}
+
+function parseTxActivityMap(value: unknown): Record<string, TxActivitySummary | undefined> {
+  if (!isRecord(value)) return {};
+  const result: Record<string, TxActivitySummary | undefined> = {};
+  for (const [txHash, entry] of Object.entries(value)) {
+    if (!isRecord(entry)) continue;
+    const tokenTransfers = typeof entry.tokenTransfers === 'number' ? entry.tokenTransfers : 0;
+    const internalCalls = typeof entry.internalCalls === 'number' ? entry.internalCalls : 0;
+    result[txHash] = { tokenTransfers, internalCalls };
+  }
+  return result;
+}
+
 interface BlockDetailClientProps {
   blockNumber: string;
 }
@@ -112,7 +148,7 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
   // backend; an empty/absent map means no row had token-transfer or
   // internal-call activity and the columns render dashes.
   const [txActivity, setTxActivity] = useState<
-    Record<string, { tokenTransfers: number; internalCalls: number }>
+    Record<string, TxActivitySummary | undefined>
   >({});
   // Initialise loading/notFound from the validity check so the invalid-id
   // path doesn't need to write state inside a useEffect (set-state-in-effect
@@ -139,8 +175,10 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
   const latestBlockQuery = useQuery<{ blockNumber: number }>({
     queryKey: ['latestblock'],
     queryFn: async () => {
-      const r = await axios.get<{ blockNumber: number }>(`${config.handlerUrl}/latestblock`);
-      return r.data;
+      const r = await axios.get<unknown>(`${config.handlerUrl}/latestblock`);
+      const blockNumVal =
+        isRecord(r.data) && typeof r.data.blockNumber === 'number' ? r.data.blockNumber : 0;
+      return { blockNumber: blockNumVal };
     },
     enabled: Number.isFinite(blockNum) && blockNum >= 0,
     refetchInterval: (q) => {
@@ -186,13 +224,14 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
     const fetchBlock = async (): Promise<void> => {
       try {
         setLoading(true);
-        const response = await axios.get(`${config.handlerUrl}/block/${blockNumber}`);
-        const block = response.data?.block?.result;
-        if (!block) throw new Error('Invalid block data received');
+        const response = await axios.get<unknown>(`${config.handlerUrl}/block/${blockNumber}`);
+        const rawData = isRecord(response.data) ? response.data : null;
+        const rawBlockWrap = rawData && isRecord(rawData.block) ? rawData.block : null;
+        const blockRecord = rawBlockWrap && isRecord(rawBlockWrap.result) ? rawBlockWrap.result : null;
+        if (!blockRecord) throw new Error('Invalid block data received');
 
-        const blockRecord: Record<string, unknown> = isRecord(block) ? block : {};
         setBlockData({
-          baseFeePerGas: block.baseFeePerGas || '0x0',
+          baseFeePerGas: readString(blockRecord, 'baseFeePerGas', '0x0'),
           baseFeeBurnedWei:
             typeof blockRecord.baseFeeBurnedWei === 'string'
               ? blockRecord.baseFeeBurnedWei
@@ -201,29 +240,28 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
             typeof blockRecord.priorityTipsWei === 'string'
               ? blockRecord.priorityTipsWei
               : undefined,
-          gasLimit: block.gasLimit || '0x0',
-          gasUsed: block.gasUsed || '0x0',
-          hash: block.hash || '',
-          number: block.number || '0x0',
-          parentHash: block.parentHash || '',
-          receiptsRoot: block.receiptsRoot || '',
-          stateRoot: block.stateRoot || '',
-          timestamp: block.timestamp || '0x0',
-          transactions: block.transactions || [],
-          transactionsRoot: block.transactionsRoot || '',
-          extraData: block.extraData || '',
-          logsBloom: block.logsBloom || '',
-          miner: block.miner || '',
-          size: block.size || '0x0',
-          prevRandao: block.prevRandao || '',
-          withdrawals: block.withdrawals || [],
-          withdrawalsRoot: block.withdrawalsRoot || '',
+          gasLimit: readString(blockRecord, 'gasLimit', '0x0'),
+          gasUsed: readString(blockRecord, 'gasUsed', '0x0'),
+          hash: readString(blockRecord, 'hash'),
+          number: readString(blockRecord, 'number', '0x0'),
+          parentHash: readString(blockRecord, 'parentHash'),
+          receiptsRoot: readString(blockRecord, 'receiptsRoot'),
+          stateRoot: readString(blockRecord, 'stateRoot'),
+          timestamp: readString(blockRecord, 'timestamp', '0x0'),
+          transactions: parseBlockTransactions(blockRecord.transactions),
+          transactionsRoot: readString(blockRecord, 'transactionsRoot'),
+          extraData: readString(blockRecord, 'extraData'),
+          logsBloom: readString(blockRecord, 'logsBloom'),
+          miner: readString(blockRecord, 'miner'),
+          size: readString(blockRecord, 'size', '0x0'),
+          prevRandao: readString(blockRecord, 'prevRandao'),
+          withdrawals: isArray(blockRecord.withdrawals) ? blockRecord.withdrawals : [],
+          withdrawalsRoot: readString(blockRecord, 'withdrawalsRoot'),
         });
         // txActivity is keyed by parent tx hash, payload {tokenTransfers,
         // internalCalls}. Treat absent as empty so the consumer doesn't
         // need to null-check on every cell.
-        const activity = response.data?.txActivity;
-        setTxActivity(activity && typeof activity === 'object' ? activity : {});
+        setTxActivity(parseTxActivityMap(rawData?.txActivity));
         setError(null);
         setNotFound(false);
       } catch (err) {
@@ -250,7 +288,7 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
       }
     };
 
-    if (blockNumber) fetchBlock();
+    if (blockNumber) void fetchBlock();
   }, [blockNumber, isValidBlockId]);
 
   if (loading) {
@@ -477,7 +515,7 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
               </Link>
             </DetailRow>
           )}
-          <DetailRow label="Transactions">{blockData.transactions?.length ?? 0}</DetailRow>
+          <DetailRow label="Transactions">{blockData.transactions.length}</DetailRow>
           <DetailRow label="Gas Used">
             <span className="font-mono">
               {formatNumberWithCommas(hexToNumber(blockData.gasUsed).toString())}
@@ -711,11 +749,11 @@ export default function BlockDetailClient({ blockNumber }: BlockDetailClientProp
             id="block-txs-heading"
             className="text-[15px] font-display font-semibold text-text-primary"
           >
-            Transactions ({blockData.transactions?.length ?? 0})
+            Transactions ({blockData.transactions.length})
           </h2>
         </div>
 
-        {blockData.transactions && blockData.transactions.length > 0 ? (
+        {blockData.transactions.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>

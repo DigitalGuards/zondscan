@@ -18,7 +18,7 @@ function subscribeClock(listener: () => void) {
     clockTimer = setInterval(() => {
       if (document.hidden) return;
       clockSeconds = Math.floor(Date.now() / 1000);
-      clockListeners.forEach((notify) => notify());
+      clockListeners.forEach((notify) => { notify(); });
     }, 30_000);
   }
   clockListeners.add(listener);

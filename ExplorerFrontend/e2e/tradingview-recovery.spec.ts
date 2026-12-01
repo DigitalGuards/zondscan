@@ -40,7 +40,7 @@ for (const failAfterUnmount of [false, true]) {
     await expect(page.locator('#tradingview-script')).toHaveCount(0);
 
     // The return uses client navigation, preserving the shared script state.
-    await page.getByRole('link', { name: 'ZondScan home', exact: true }).click();
+    await page.getByRole('link', { name: 'ShorScan home', exact: true }).click();
     await expect(page.locator('#tradingview_qrl')).toHaveText('Recovered market chart');
     expect(requests).toBe(2);
     expect(pageErrors).toEqual([]);

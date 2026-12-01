@@ -99,10 +99,10 @@ export default function ValidatorStatusChart({
                       tabIndex={0}
                       role="img"
                       aria-label={`${arc.data.label}: ${arc.data.value} validators`}
-                      onMouseEnter={() => setActive(arc.data)}
-                      onMouseLeave={() => setActive(null)}
-                      onFocus={() => setActive(arc.data)}
-                      onBlur={() => setActive(null)}
+                      onMouseEnter={() => { setActive(arc.data); }}
+                      onMouseLeave={() => { setActive(null); }}
+                      onFocus={() => { setActive(arc.data); }}
+                      onBlur={() => { setActive(null); }}
                       style={{
                         cursor: 'pointer',
                         transition: 'opacity 0.2s',
@@ -160,10 +160,10 @@ export default function ValidatorStatusChart({
             className={`flex items-center gap-2 cursor-pointer transition-opacity ${
               active && active.label !== item.label ? 'opacity-50' : ''
             }`}
-            onMouseEnter={() => setActive(item)}
-            onMouseLeave={() => setActive(null)}
-            onFocus={() => setActive(item)}
-            onBlur={() => setActive(null)}
+            onMouseEnter={() => { setActive(item); }}
+            onMouseLeave={() => { setActive(null); }}
+            onFocus={() => { setActive(item); }}
+            onBlur={() => { setActive(null); }}
           >
             <div
               className="w-3 h-3 rounded-full"

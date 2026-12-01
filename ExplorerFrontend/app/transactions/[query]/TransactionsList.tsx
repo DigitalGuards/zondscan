@@ -9,6 +9,8 @@ import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { isArray, isRecord } from '../../lib/guards';
+import { parseTransactionRow } from '../../lib/addressAggregateParser';
 import { truncateHash } from '../../lib/helpers';
 import TransactionAmount from '../../components/TransactionAmount';
 import SearchBar from '../../components/SearchBar';
@@ -34,8 +36,16 @@ export default function TransactionsList({
   const { data } = useQuery<TransactionsResponse>({
     queryKey: ['txs', currentPage],
     queryFn: async () => {
-      const res = await axios.get(`${config.handlerUrl}/txs?page=${currentPage}`);
-      return res.data;
+      const res = await axios.get<unknown>(`${config.handlerUrl}/txs?page=${currentPage}`);
+      const payload = isRecord(res.data) ? res.data : null;
+      const txs =
+        payload && isArray(payload.txs)
+          ? payload.txs
+              .map(parseTransactionRow)
+              .filter((row): row is NonNullable<typeof row> => row !== null)
+          : [];
+      const total = payload && typeof payload.total === 'number' ? payload.total : txs.length;
+      return { txs, total };
     },
     initialData,
     staleTime: isHead ? 0 : 60000,
@@ -43,8 +53,8 @@ export default function TransactionsList({
     refetchInterval: isHead ? 15000 : false,
     refetchIntervalInBackground: false,
   });
-  const transactions = useMemo(() => data?.txs ?? initialData.txs, [data?.txs, initialData.txs]);
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? initialData.total) / ITEMS_PER_PAGE));
+  const transactions = useMemo(() => data.txs, [data.txs]);
+  const totalPages = Math.max(1, Math.ceil(data.total / ITEMS_PER_PAGE));
 
   const goToNextPage = (): void => {
     router.push(`/transactions/${Math.min(currentPage + 1, totalPages)}`);
@@ -109,13 +119,13 @@ export default function TransactionsList({
                     // cases. Parse the block number defensively for hex/decimal.
                     const blockRaw = tx.BlockNumber ?? tx.blockNumber;
                     const blockNum = (() => {
-                      if (blockRaw === undefined || blockRaw === null) return null;
+                      if (blockRaw === undefined) return null;
                       if (typeof blockRaw === 'number') return blockRaw;
-                      if (typeof blockRaw === 'string' && blockRaw.startsWith('0x')) {
+                      if (blockRaw.startsWith('0x')) {
                         const n = parseInt(blockRaw, 16);
                         return Number.isFinite(n) ? n : null;
                       }
-                      const n = parseInt(String(blockRaw), 10);
+                      const n = parseInt(blockRaw, 10);
                       return Number.isFinite(n) ? n : null;
                     })();
                     const fromValue = tx.From ?? tx.from;

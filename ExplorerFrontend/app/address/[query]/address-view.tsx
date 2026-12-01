@@ -38,12 +38,12 @@ export default function AddressView({ addressData, addressSegment, qnsName }: Ad
     // query, so they must be seeded with the same data.
     const initialAggregate: AddressAggregateResponse = {
         address: { balance: addressData.address.balance },
-        transactions_by_address: addressData.transactions_by_address || [],
+        transactions_by_address: addressData.transactions_by_address,
         transactions_count:
             typeof addressData.transactions_count === 'number'
                 ? addressData.transactions_count
-                : (addressData.transactions_by_address?.length ?? 0),
-        internal_transactions_by_address: addressData.internal_transactions_by_address || [],
+                : addressData.transactions_by_address.length,
+        internal_transactions_by_address: addressData.internal_transactions_by_address,
         ...(typeof addressData.internal_transactions_count === 'number'
             ? { internal_transactions_count: addressData.internal_transactions_count }
             : {}),
@@ -94,9 +94,7 @@ export default function AddressView({ addressData, addressSegment, qnsName }: Ad
     const addressHeadingId = 'address-page-heading';
     // addressIcon is rendered both desktop + mobile; tag both so the
     // duplicate doesn't get announced as two graphics.
-    const decorativeIcon = addressIcon ? (
-        <span aria-hidden="true">{addressIcon}</span>
-    ) : null;
+    const decorativeIcon = <span aria-hidden="true">{addressIcon}</span>;
 
     const isContract = Boolean(contractData && contractData.contractCode);
     const trustedAbi = trustedContractMetadataABI(contractData ?? undefined);

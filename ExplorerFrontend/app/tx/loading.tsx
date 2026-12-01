@@ -11,7 +11,7 @@ export default function Loading(): JSX.Element {
         </div>
 
         <div className="space-y-4">
-          {[...Array(7)].map((_, i) => (
+          {Array.from({ length: 7 }, (_, i) => (
             <div key={i} className="border-b border-border/70 last:border-b-0 pb-4">
               <div className="skeleton h-3.5 w-24 mb-2" />
               <div className="skeleton h-5 w-full max-w-2xl" />

@@ -14,6 +14,7 @@ import Badge from '../../../components/Badge';
 import DebouncedInput from '../../../components/DebouncedInput';
 import ImageWithFallback from '../../../components/ImageWithFallback';
 import AddressFingerprint from '../../../components/AddressFingerprint';
+import { isArray, isRecord } from '../../../lib/guards';
 import { canonicalizeQrlAddress } from '../../../lib/qrlAddress';
 import config from '../../../../config';
 import {
@@ -43,6 +44,21 @@ interface NFTBalanceRow {
   externalURL?: string;
 }
 
+function parseNftBalanceRow(raw: unknown): NFTBalanceRow | null {
+  if (!isRecord(raw)) return null;
+  return {
+    contractAddress: typeof raw.contractAddress === 'string' ? raw.contractAddress : '',
+    tokenID: typeof raw.tokenID === 'string' ? raw.tokenID : '',
+    tokenStandard: typeof raw.tokenStandard === 'string' ? raw.tokenStandard : '',
+    balance: typeof raw.balance === 'string' ? raw.balance : '',
+    collectionName: typeof raw.collectionName === 'string' ? raw.collectionName : undefined,
+    collectionSymbol: typeof raw.collectionSymbol === 'string' ? raw.collectionSymbol : undefined,
+    name: typeof raw.name === 'string' ? raw.name : undefined,
+    image: typeof raw.image === 'string' ? raw.image : undefined,
+    externalURL: typeof raw.externalURL === 'string' ? raw.externalURL : undefined,
+  };
+}
+
 const NFT_STANDARDS = new Set(['ERC-721', 'ERC-1155']);
 const columnHelper = createColumnHelper<NFTBalanceRow>();
 
@@ -65,17 +81,25 @@ export default function NftsPanel({ address, onLoaded }: NftsPanelProps): JSX.El
   const pagination = { pageIndex: pageParam - 1, pageSize: PAGE_SIZE };
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     setRows([]);
     setLoaded(false);
     setError(null);
     setFilter('');
     setLoading(true);
-    (async () => {
+    void (async () => {
       try {
-        const res = await axios.get(`${config.handlerUrl}/address/${address}/nfts`);
-        if (cancelled) return;
-        const arr: NFTBalanceRow[] = Array.isArray(res.data?.nfts) ? res.data.nfts : [];
+        const res = await axios.get<unknown>(`${config.handlerUrl}/address/${address}/nfts`, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        const payload = isRecord(res.data) ? res.data : null;
+        const arr: NFTBalanceRow[] =
+          payload && isArray(payload.nfts)
+            ? payload.nfts
+                .map(parseNftBalanceRow)
+                .filter((row): row is NFTBalanceRow => row !== null)
+            : [];
         const next = arr
           .filter((n) => NFT_STANDARDS.has(n.tokenStandard))
           .map((nft) => ({
@@ -87,15 +111,15 @@ export default function NftsPanel({ address, onLoaded }: NftsPanelProps): JSX.El
         setLoaded(true);
         onLoaded?.(next.length);
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         console.error('Failed to load NFTs:', err);
         setError('Failed to load NFTs');
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [address, onLoaded]);
 
@@ -215,7 +239,7 @@ export default function NftsPanel({ address, onLoaded }: NftsPanelProps): JSX.El
           <DebouncedInput
             value={filter}
             onChange={(v) => {
-              setFilter(String(v));
+              setFilter(v);
               // Manual reset since autoResetPageIndex is off: a new search
               // starts from page 1.
               setPageParam(1);
@@ -242,10 +266,10 @@ export default function NftsPanel({ address, onLoaded }: NftsPanelProps): JSX.El
         pageCount={table.getPageCount()}
         canPrev={table.getCanPreviousPage()}
         canNext={table.getCanNextPage()}
-        goFirst={() => table.setPageIndex(0)}
-        goPrev={() => table.previousPage()}
-        goNext={() => table.nextPage()}
-        goLast={() => table.setPageIndex(table.getPageCount() - 1)}
+        goFirst={() => { table.setPageIndex(0); }}
+        goPrev={() => { table.previousPage(); }}
+        goNext={() => { table.nextPage(); }}
+        goLast={() => { table.setPageIndex(table.getPageCount() - 1); }}
       />
     </div>
   );

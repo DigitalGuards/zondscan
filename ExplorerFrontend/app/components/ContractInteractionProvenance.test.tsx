@@ -114,6 +114,7 @@ describe("contract interaction provenance gates", () => {
       verificationArtifactDigest: _artifactDigest,
       ...withoutArtifactDigest
     } = current;
+    void _artifactDigest;
     const legacyV1: ContractData = {
       ...withoutArtifactDigest,
       verificationRecordSchema: VERIFICATION_RECORD_SCHEMA_V1,

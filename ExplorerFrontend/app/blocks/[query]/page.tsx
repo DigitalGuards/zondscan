@@ -5,6 +5,7 @@ import BlocksClient from './blocks-client';
 import type { BlocksResponse } from '@/app/types';
 import config from '../../../config';
 import { sharedMetadata } from '../../lib/seo/metaData';
+import { parseBlocksResponse } from '../../lib/listResponses';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +37,8 @@ async function getBlocks(page: string): Promise<BlocksResponse | null> {
   }
 
   try {
-    return await response.json();
+    const raw: unknown = await response.json();
+    return parseBlocksResponse(raw);
   } catch (error) {
     console.error('Error parsing blocks response:', error);
     return null;

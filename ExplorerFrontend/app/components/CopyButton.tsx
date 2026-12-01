@@ -36,9 +36,9 @@ export default function CopyButton({
       .writeText(clipboardText)
       .then(() => {
         setCopySuccess(true)
-        setTimeout(() => setCopySuccess(false), 2000)
+        setTimeout(() => { setCopySuccess(false); }, 2000)
       })
-      .catch(err => {
+      .catch((err: unknown) => {
         console.error('Failed to copy text: ', err)
       })
   }

@@ -33,7 +33,7 @@ export default function Loading(): JSX.Element {
 
         {/* Detail rows stub */}
         <div className="p-4 sm:p-6 space-y-4">
-          {[...Array(7)].map((_, i) => (
+          {Array.from({ length: 7 }, (_, i) => (
             <div key={i} className="border-b border-border/50 pb-3 last:border-b-0">
               <div className="h-3 w-24 skeleton mb-2" />
               <div className="h-5 w-full max-w-md skeleton" />

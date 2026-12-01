@@ -58,7 +58,7 @@ export default function TradingViewWidget(): JSX.Element {
       newScript.async = true;
       // Keep failure cleanup attached after unmount so the next route visit
       // can retry even when the request fails while this chart is absent.
-      newScript.addEventListener('error', () => newScript.remove(), { once: true });
+      newScript.addEventListener('error', () => { newScript.remove(); }, { once: true });
       document.head.appendChild(newScript);
       script = newScript;
     }

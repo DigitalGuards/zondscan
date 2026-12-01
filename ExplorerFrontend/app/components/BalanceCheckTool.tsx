@@ -1,15 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import type { FormEvent, ChangeEvent } from 'react';
+import type { SyntheticEvent, ChangeEvent } from 'react';
 import axios, { AxiosError } from 'axios';
 import config from '../../config';
+import { isRecord } from '../lib/guards';
 import { NATIVE_UNIT, toFixed } from '../lib/helpers';
 import { canonicalizeQrlAddress } from '../lib/qrlAddress';
-
-interface BalanceResponse {
-  balance: string;
-}
 
 export default function BalanceCheckTool(): JSX.Element {
     const [address, setAddress] = useState<string>('');
@@ -17,7 +14,7 @@ export default function BalanceCheckTool(): JSX.Element {
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
 
-    const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>): Promise<void> => {
         event.preventDefault();
         setIsLoading(true);
         setError(null);
@@ -34,7 +31,7 @@ export default function BalanceCheckTool(): JSX.Element {
         formData.append('address', canonicalAddress);
 
         try {
-            const response = await axios.post<BalanceResponse>(
+            const response = await axios.post<unknown>(
                 `${config.handlerUrl}/getBalance`,
                 formData,
                 {
@@ -43,9 +40,13 @@ export default function BalanceCheckTool(): JSX.Element {
                     }
                 }
             );
+            const rawBalance =
+                isRecord(response.data) && typeof response.data.balance === 'string'
+                    ? response.data.balance
+                    : 'header not found';
 
-            if (response.data.balance !== "header not found") {
-                setBalance(`${toFixed(response.data.balance)} ${NATIVE_UNIT}`);
+            if (rawBalance !== "header not found") {
+                setBalance(`${toFixed(rawBalance)} ${NATIVE_UNIT}`);
                 setError(null);
             } else {
                 setBalance(null);
@@ -54,10 +55,12 @@ export default function BalanceCheckTool(): JSX.Element {
         } catch (err) {
             console.error('Error fetching balance:', err);
             setBalance(null);
-            setError(err instanceof AxiosError 
-                ? err.response?.data?.message || "Failed to fetch balance. Please try again."
-                : "Failed to fetch balance. Please try again."
-            );
+            const errData: unknown = err instanceof AxiosError ? err.response?.data : undefined;
+            const apiMessage =
+                isRecord(errData) && typeof errData.message === 'string'
+                    ? errData.message
+                    : null;
+            setError(apiMessage || "Failed to fetch balance. Please try again.");
         } finally {
             setIsLoading(false);
         }
@@ -74,7 +77,9 @@ export default function BalanceCheckTool(): JSX.Element {
                 <div className="w-full max-w-md card p-8">
                     <form 
                         className="flex flex-col items-center space-y-6" 
-                        onSubmit={handleSubmit}
+                        onSubmit={(e) => {
+                            void handleSubmit(e);
+                        }}
                     >
                         <div className="relative w-full">
                             <input

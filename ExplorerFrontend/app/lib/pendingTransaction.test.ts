@@ -1,16 +1,19 @@
 import axios from 'axios';
+import { isRecord } from './guards';
 import { fetchPendingTransactionStatus, pendingStatusPollInterval } from './pendingTransaction';
 
 jest.mock('axios');
-const get = jest.mocked(axios.get);
 const hash = `0x${'a'.repeat(64)}`;
 const httpError = (status: number, data = {}) => ({ response: { status, data } });
 
+let get: jest.SpiedFunction<typeof axios.get>;
+
 beforeEach(() => {
   jest.resetAllMocks();
+  get = jest.spyOn(axios, 'get');
   jest
     .mocked(axios.isAxiosError)
-    .mockImplementation((error) => Boolean((error as { response?: unknown })?.response));
+    .mockImplementation((error) => isRecord(error) && Boolean(error.response));
 });
 
 it('honors an explicit mined tombstone without a second upstream request', async () => {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const key = 'zondscan.preferences.v1';
+const key = 'shorscan.preferences.v1';
 const hash = `0x${'0'.repeat(63)}1`;
 const address = `Q${'a'.repeat(128)}`;
 const errors = new WeakMap<Page, string[]>();
@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
     })
   );
 });
-test.afterEach(async ({ page }) => {
+test.afterEach(({ page }) => {
   expect(errors.get(page)).toEqual([]);
 });
 
@@ -46,7 +46,7 @@ test('sticky header moves search into the bar when the page search scrolls away'
   await page.keyboard.press('Control+k');
   await expect(pageSearch).toBeFocused();
   await pageSearch.blur();
-  await page.evaluate(() => window.scrollTo(0, 700));
+  await page.evaluate(() => { window.scrollTo(0, 700); });
   await expect(headerSearch).toBeVisible();
   expect(
     await page.locator('[data-site-navigation]').evaluate((el) => el.getBoundingClientRect().bottom)
@@ -171,7 +171,7 @@ test('mobile navigation expands inline, closes on route selection, and stays wit
       const navigation = page.getByRole('navigation', { name: 'Mobile navigation' });
       await expect(navigation).toBeVisible();
       await expect(page.getByRole('dialog')).toHaveCount(0);
-      await expect(page.getByRole('link', { name: 'ZondScan home' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'ShorScan home' })).toBeVisible();
       expect(
         await page.locator('#main-content').evaluate((el) => el.getBoundingClientRect().top)
       ).toBeGreaterThanOrEqual(
@@ -221,7 +221,7 @@ test('blocked or malformed storage keeps the controls usable', async ({ page }) 
   await expect(
     page.getByRole('status').filter({ hasText: 'Browser storage is unavailable' })
   ).toBeVisible();
-  await page.getByRole('link', { name: 'ZondScan home' }).click();
+  await page.getByRole('link', { name: 'ShorScan home' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 });
 
@@ -327,7 +327,7 @@ test('desktop hover menus bridge the gap, switch sections, and close on scroll',
   await page.getByRole('button', { name: 'Tools', exact: true }).hover();
   await expect(page.getByRole('menu', { name: 'Tools', exact: true })).toBeVisible();
   await expect(menu).toHaveCount(0);
-  await page.evaluate(() => scrollTo(0, 400));
+  await page.evaluate(() => { scrollTo(0, 400); });
   await expect(page.getByRole('menu')).toHaveCount(0);
   expect(
     await page.locator('[data-site-header]').evaluate((el) => el.getBoundingClientRect().top)

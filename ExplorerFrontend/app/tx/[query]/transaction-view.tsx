@@ -7,6 +7,7 @@ import Link from 'next/link';
 import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
 import { type TransactionDetails, getConfirmations, getTransactionStatus } from '@/app/types';
+import { isRecord } from '../../lib/guards';
 import {
   formatAmount,
   formatBigGas,
@@ -115,8 +116,13 @@ export default function TransactionView({ transaction }: TransactionViewProps): 
   const latestBlockQuery = useQuery<{ blockNumber: number; qrlUsdPrice?: number }>({
     queryKey: ['latestblock'],
     queryFn: async () => {
-      const r = await axios.get<{ blockNumber: number; qrlUsdPrice?: number }>(`${config.handlerUrl}/latestblock`);
-      return r.data;
+      const r = await axios.get<unknown>(`${config.handlerUrl}/latestblock`);
+      const payload = isRecord(r.data) ? r.data : null;
+      return {
+        blockNumber: payload && typeof payload.blockNumber === 'number' ? payload.blockNumber : 0,
+        qrlUsdPrice:
+          payload && typeof payload.qrlUsdPrice === 'number' ? payload.qrlUsdPrice : undefined,
+      };
     },
     enabled: ssrConfirmations !== null && ssrConfirmations < TERMINAL_CONFIRMATIONS,
     refetchInterval: (q) => {
@@ -780,8 +786,8 @@ export default function TransactionView({ transaction }: TransactionViewProps): 
           </div>
           <div className="p-4 sm:p-6 space-y-3">
             {transaction.internalTransactions.map((itx, i) => {
-              const depth = itx.traceAddress?.length || 0;
-              const path = itx.traceAddress && itx.traceAddress.length > 0
+              const depth = itx.traceAddress.length;
+              const path = itx.traceAddress.length > 0
                 ? itx.traceAddress.join(',')
                 : 'root';
               return (

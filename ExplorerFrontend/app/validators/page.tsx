@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 };
 
 
-export default async function ValidatorsPage(): Promise<JSX.Element> {
+export default function ValidatorsPage(): JSX.Element {
   return (
     <main>
       <h1 className="sr-only">QRL 2.0 Network Validators</h1>

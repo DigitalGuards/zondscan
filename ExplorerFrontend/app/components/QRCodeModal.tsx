@@ -141,7 +141,7 @@ function ModalContent({ address, qrAddress, onClose }: ModalContentProps): JSX.E
               value={qrAddress}
               size={240}
               level="H"
-              includeMargin={true}
+              marginSize={4}
             />
           </div>
           <div className="text-sm text-text-secondary mb-2">

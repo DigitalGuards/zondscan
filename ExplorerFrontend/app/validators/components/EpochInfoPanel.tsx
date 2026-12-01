@@ -29,7 +29,7 @@ export default function EpochInfoPanel({ epochInfo, loading }: EpochInfoPanelPro
       setTimeRemaining(Math.max(0, currentTimeToNextEpoch - elapsed));
     }, 1000);
 
-    return () => clearInterval(timer);
+    return () => { clearInterval(timer); };
   }, [currentTimeToNextEpoch]);
 
   const formatTime = (seconds: number): string => {

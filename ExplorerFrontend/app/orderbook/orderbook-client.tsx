@@ -18,6 +18,7 @@ import {
   formatQrlQuantity,
   formatQrlTradeSize,
   marketTradeKey,
+  parseMarketOrderBookResponse,
   PRICE_GROUPINGS,
   type LadderLevel,
   type MarketOrderBookResponse,
@@ -223,7 +224,7 @@ function DepthLadder({
             Rows
             <select
               value={rowsPerSide}
-              onChange={(event) => onRowsChange(Number(event.target.value))}
+              onChange={(event) => { onRowsChange(Number(event.target.value)); }}
               className="min-h-9 rounded-md border border-border bg-surface-2 px-2 font-mono text-xs text-text-primary focus:border-accent"
               aria-label="Order book rows per side"
             >
@@ -346,18 +347,18 @@ export default function OrderBookClient(): JSX.Element {
   const [now, setNow] = useState(0);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 5_000);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => { setNow(Date.now()); }, 5_000);
+    return () => { window.clearInterval(timer); };
   }, []);
 
   const orderBookQuery = useQuery<MarketOrderBookResponse>({
     queryKey: QUERY_KEY,
     queryFn: async ({ signal }) => {
-      const response = await axios.get<MarketOrderBookResponse>(
+      const response = await axios.get<unknown>(
         `${config.handlerUrl}/market/orderbook`,
         { timeout: 8_000, signal }
       );
-      return response.data;
+      return parseMarketOrderBookResponse(response.data);
     },
     refetchInterval: 3_000,
     refetchIntervalInBackground: false,

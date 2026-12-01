@@ -2,7 +2,7 @@
 
 ## `build-dapp-example.sh`
 
-Stages the [QRL Connect](https://github.com/DigitalGuards/myqrlwallet-connect) test dApp into `public/dapp-example/` so ZondScan serves it as a static SPA at [`/dapp-example`](https://zondscan.com/dapp-example). Invoked automatically via the `prebuild` npm hook, so every `npm run build` (and by extension every `update-frontend.sh` / PM2 restart) refreshes the hosted example against the pinned Connect release.
+Stages the [QRL Connect](https://github.com/DigitalGuards/myqrlwallet-connect) test dApp into `public/dapp-example/` so ShorScan serves it as a static SPA at [`/dapp-example`](https://shorscan.com/dapp-example). Invoked automatically via the `prebuild` npm hook, so every `npm run build` (and by extension every `update-frontend.sh` / PM2 restart) refreshes the hosted example against the pinned Connect release.
 
 ### What @qrlwallet/connect is
 
@@ -26,7 +26,7 @@ The hosted `/dapp-example` is a live demo of that protocol: a dApp that generate
 
 1. Clones (or fetches) `DigitalGuards/myqrlwallet-connect` into `.dapp-example-cache/` (gitignored).
 2. `npm install && npm run build` in the SDK root, tsup emits the `dist/` that `example/` consumes via `file:..`.
-3. `npm install && npx vite build --base=/dapp-example/` in `example/`, rewrites asset paths so `/dapp-example/assets/*.js` resolves correctly when mounted under ZondScan.
+3. `npm install && npx vite build --base=/dapp-example/` in `example/`, rewrites asset paths so `/dapp-example/assets/*.js` resolves correctly when mounted under ShorScan.
 4. Copies `example/dist/*` into `ExplorerFrontend/public/dapp-example/`.
 
 A Next.js rewrite in `next.config.js` maps `/dapp-example` (no trailing slash) to `/dapp-example/index.html` so the directory request doesn't 404.

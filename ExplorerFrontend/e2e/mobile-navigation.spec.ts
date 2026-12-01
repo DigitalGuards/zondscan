@@ -10,7 +10,7 @@ test('phone menu keeps the page usable and exposes appearance, networks and sett
   const navigation = page.getByRole('navigation', { name: 'Mobile navigation' });
   await expect(navigation).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('link', { name: 'ZondScan home' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'ShorScan home' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(await page.locator('body').evaluate((el) => getComputedStyle(el).overflow)).not.toBe(
     'hidden'

@@ -41,7 +41,7 @@ export default function ValidatorStatsCards({ stats, loading }: ValidatorStatsCa
   if (loading) {
     return (
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
-        {[...Array(6)].map((_, i) => (
+        {Array.from({ length: 6 }, (_, i) => (
           <div key={i} className="card p-4 animate-pulse">
             <div className="h-3 bg-surface-2 rounded w-2/3 mb-2"></div>
             <div className="h-6 bg-surface-2 rounded w-1/2"></div>

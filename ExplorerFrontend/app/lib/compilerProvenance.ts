@@ -1,5 +1,5 @@
 import { isArray, isRecord } from './guards';
-import { sha256 } from '@noble/hashes/sha256.js';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 
 import type { CompilerProvenance, CompilerProvenanceComponent } from '../types/address';

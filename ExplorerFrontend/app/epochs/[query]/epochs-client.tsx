@@ -32,7 +32,7 @@ export default function EpochsClient({ initialData, initialPage }: EpochsClientP
   const router = useRouter();
   const currentPage = parseInt(initialPage);
 
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isError, error } = useQuery({
     queryKey: ['epochs', initialPage],
     queryFn: () => fetchEpochs(initialPage),
     staleTime: 30000,
@@ -42,7 +42,7 @@ export default function EpochsClient({ initialData, initialPage }: EpochsClientP
     initialData,
   });
 
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / ITEMS_PER_PAGE)) : 1;
+  const totalPages = Math.max(1, Math.ceil(data.total / ITEMS_PER_PAGE));
 
   const goToNextPage = (): void => {
     router.push(`/epochs/${Math.min(currentPage + 1, totalPages)}`);
@@ -100,30 +100,7 @@ export default function EpochsClient({ initialData, initialPage }: EpochsClientP
               </tr>
             </thead>
             <tbody>
-              {isLoading ? (
-                Array.from({ length: ITEMS_PER_PAGE }).map((_, i) => (
-                  <tr key={i} className="border-b border-border last:border-b-0">
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-12 skeleton" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-16 skeleton" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-16 skeleton" />
-                    </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">
-                      <div className="h-4 w-10 skeleton" />
-                    </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">
-                      <div className="h-4 w-10 skeleton" />
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell">
-                      <div className="h-4 w-24 skeleton" />
-                    </td>
-                  </tr>
-                ))
-              ) : !data?.epochs?.length ? (
+              {!data.epochs.length ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-text-muted">
                     No epoch data available yet. The explorer is still syncing.

@@ -47,7 +47,7 @@ function ToggleRow({
         disabled={disabled}
         aria-checked={checked}
         data-checked={checked ? '' : undefined}
-        onClick={() => onChange(!checked)}
+        onClick={() => { onChange(!checked); }}
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-description`}
         className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-border bg-surface-3 transition-colors data-checked:bg-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
@@ -152,7 +152,7 @@ export default function SettingsClient() {
                       name="appearance"
                       value={item.value}
                       checked={preferences.theme === item.value}
-                      onChange={() => save({ theme: item.value })}
+                      onChange={() => { save({ theme: item.value }); }}
                       className="peer sr-only"
                     />
                     <span className="block overflow-hidden rounded-xl border border-border p-2.5 transition-colors peer-checked:border-accent peer-checked:ring-1 peer-checked:ring-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent">
@@ -362,7 +362,7 @@ export default function SettingsClient() {
                   'Highlight the same full address across a view when you hover over or focus a shortened address.'
                 )}
                 checked={preferences.highlightAddresses}
-                onChange={(highlightAddresses) => save({ highlightAddresses })}
+                onChange={(highlightAddresses) => { save({ highlightAddresses }); }}
               />
             </div>
           </section>
@@ -387,7 +387,7 @@ export default function SettingsClient() {
                   'Open collapsible transaction and block data by default. You can still close individual panels.'
                 )}
                 checked={preferences.expandDetails}
-                onChange={(expandDetails) => save({ expandDetails })}
+                onChange={(expandDetails) => { save({ expandDetails }); }}
               />
               <ToggleRow
                 disabled={!ready}
@@ -397,7 +397,7 @@ export default function SettingsClient() {
                   'Filter QRC-20 transfers with an amount of zero. Native transactions and NFT transfers stay visible.'
                 )}
                 checked={preferences.hideZeroTokenTransfers}
-                onChange={(hideZeroTokenTransfers) => save({ hideZeroTokenTransfers })}
+                onChange={(hideZeroTokenTransfers) => { save({ hideZeroTokenTransfers }); }}
               />
             </div>
           </section>

@@ -3,7 +3,7 @@
 import { useTranslation } from './InterfaceText';
 
 import { useState, useCallback, useId } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
+import type { ChangeEvent, SyntheticEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { resolveSearchPath } from '../lib/searchResolver';
@@ -45,7 +45,7 @@ export default function SearchBar({
         role="search"
         aria-label={t(compact ? 'Header search' : 'Page search')}
         data-search-placement={placement}
-        onSubmit={(e: FormEvent<HTMLFormElement>) => {
+        onSubmit={(e: SyntheticEvent<HTMLFormElement>) => {
           e.preventDefault();
           navigateHandler();
         }}

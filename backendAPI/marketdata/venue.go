@@ -10,7 +10,7 @@ import (
 
 // SizeBucket is a trade-size class used by the fund-flow rollups.
 //
-// These bands are ZondScan's own classification. Exchanges publish similar
+// These bands are ShorScan's own classification. Exchanges publish similar
 // "large/medium/small" splits but do not document their thresholds, so the
 // numbers here are deliberately ours and must be presented as ours. Do not
 // label a rollup built from these as a venue's own classification.
@@ -70,7 +70,7 @@ func (t SizeThresholds) Valid() bool {
 	return t.Medium > 0 && t.Large > t.Medium
 }
 
-// Venue is one public spot market ZondScan reads. Implementations are
+// Venue is one public spot market ShorScan reads. Implementations are
 // read-only and fully fixed at construction: no request parameter selects a
 // venue's upstream URL or symbol, only which already-configured venue to
 // read. ID is the stable lowercase key used in URLs and in stored rows, so

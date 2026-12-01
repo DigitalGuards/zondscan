@@ -1,3 +1,5 @@
+import { isArray, isRecord, InvalidInputError } from './guards';
+
 export type MarketSide = 'buy' | 'sell';
 
 export const PRICE_GROUPINGS = ['0.00001', '0.0001', '0.001', '0.01', '0.1'] as const;
@@ -97,11 +99,76 @@ interface ParsedDecimal {
   scale: number;
 }
 
+function parseOrderBookLevels(raw: unknown): MarketOrderBookLevel[] {
+  if (!isArray(raw)) return [];
+  return raw.flatMap((entry) =>
+    isRecord(entry) && typeof entry.price === 'string' && typeof entry.quantity === 'string'
+      ? [{ price: entry.price, quantity: entry.quantity }]
+      : []
+  );
+}
+
+function parseMarketTrades(raw: unknown): MarketTrade[] {
+  if (!isArray(raw)) return [];
+  return raw.flatMap((entry) =>
+    isRecord(entry) &&
+    typeof entry.id === 'string' &&
+    typeof entry.price === 'string' &&
+    typeof entry.quantity === 'string' &&
+    typeof entry.quoteQuantity === 'string' &&
+    typeof entry.time === 'number' &&
+    (entry.aggressorSide === 'buy' || entry.aggressorSide === 'sell')
+      ? [
+          {
+            id: entry.id,
+            price: entry.price,
+            quantity: entry.quantity,
+            quoteQuantity: entry.quoteQuantity,
+            time: entry.time,
+            aggressorSide: entry.aggressorSide,
+          },
+        ]
+      : []
+  );
+}
+
+export function parseMarketOrderBookResponse(raw: unknown): MarketOrderBookResponse {
+  if (
+    !isRecord(raw) ||
+    typeof raw.venue !== 'string' ||
+    typeof raw.symbol !== 'string' ||
+    typeof raw.fetchedAt !== 'string' ||
+    typeof raw.lastUpdateId !== 'number' ||
+    !isRecord(raw.ticker)
+  ) {
+    throw new InvalidInputError('Invalid market orderbook response');
+  }
+  const t = raw.ticker;
+  return {
+    venue: raw.venue,
+    symbol: raw.symbol,
+    fetchedAt: raw.fetchedAt,
+    lastUpdateId: raw.lastUpdateId,
+    bids: parseOrderBookLevels(raw.bids),
+    asks: parseOrderBookLevels(raw.asks),
+    recentTrades: parseMarketTrades(raw.recentTrades),
+    ticker: {
+      high: typeof t.high === 'string' ? t.high : '0',
+      low: typeof t.low === 'string' ? t.low : '0',
+      last: typeof t.last === 'string' ? t.last : '0',
+      change: typeof t.change === 'string' ? t.change : '0',
+      changePercent: typeof t.changePercent === 'string' ? t.changePercent : '0',
+      baseVolume: typeof t.baseVolume === 'string' ? t.baseVolume : '0',
+      quoteVolume: typeof t.quoteVolume === 'string' ? t.quoteVolume : null,
+    },
+  };
+}
+
 function parseUnsignedDecimal(value: string): ParsedDecimal | null {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
   if (!match) return null;
 
-  const fraction = match[2] ?? '';
+  const fraction = match.at(2) ?? '';
   return {
     coefficient: BigInt(`${match[1]}${fraction}`),
     scale: fraction.length,
