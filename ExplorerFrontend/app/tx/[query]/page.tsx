@@ -1,9 +1,8 @@
 import { SITE_NAME, pageTitle, CANONICAL_ORIGIN } from '../../lib/site';
 import type { Metadata } from 'next';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import TransactionView from './transaction-view';
 import QnsNodeView from './qns-node-view';
-import AwaitingTransaction from './awaiting-transaction';
 import { resolveUnknownHash } from './hash-fallback';
 import type {
   AccessListEntry,
@@ -355,9 +354,10 @@ export default async function TransactionPage({ params }: PageProps): Promise<JS
         </div>
       );
     }
-    // A hash that is in no collection may belong to a transaction the syncer
-    // has not read from the node's pool yet. Wait for it before saying not found.
-    return <AwaitingTransaction hash={txHash} />;
+    // The answer stays HTTP 404 for crawlers. The segment's not-found.tsx shows
+    // a waiting view that checks again, because the syncer may not have read
+    // the transaction from the node's pool yet.
+    notFound();
   }
   return <TransactionView transaction={transaction} />;
 }

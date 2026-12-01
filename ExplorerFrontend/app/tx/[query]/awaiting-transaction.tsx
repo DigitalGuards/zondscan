@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { fetchPendingTransactionStatus } from '@/app/lib/pendingTransaction';
 import { AWAIT_POLL_MS, nextAwaitAction } from './awaiting-action';
 
@@ -12,6 +12,7 @@ import { AWAIT_POLL_MS, nextAwaitAction } from './awaiting-action';
  */
 export default function AwaitingTransaction({ hash }: { hash: string }): JSX.Element {
   const router = useRouter();
+  const pathname = usePathname();
   const [gaveUp, setGaveUp] = useState(false);
 
   useEffect(() => {
@@ -23,7 +24,9 @@ export default function AwaitingTransaction({ hash }: { hash: string }): JSX.Ele
       if (cancelled) return;
       const action = nextAwaitAction(status, Date.now() - startedAt);
       if (action === 'open-pending') {
-        router.replace(`/pending/tx/${hash}`);
+        const target = `/pending/tx/${hash}`;
+        if (pathname === target) router.refresh();
+        else router.replace(target);
       } else if (action === 'open-confirmed') {
         router.refresh();
         timer = setTimeout(() => void check(), AWAIT_POLL_MS);
@@ -38,7 +41,7 @@ export default function AwaitingTransaction({ hash }: { hash: string }): JSX.Ele
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [hash, router]);
+  }, [hash, pathname, router]);
 
   if (gaveUp) {
     return (
