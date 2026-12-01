@@ -54,10 +54,10 @@ async function fixture(page: Page, payload: unknown = status, scriptFails = fals
       `,
     });
   });
-  return () => expect(posts).toBe(0);
+  return () => { expect(posts).toBe(0); };
 }
 
-test.beforeEach(async ({ baseURL }) => {
+test.beforeEach(({ baseURL }) => {
   expect(['127.0.0.1', 'localhost', '[::1]']).toContain(new URL(baseURL!).hostname);
 });
 
@@ -80,11 +80,11 @@ for (const width of [390, 1280]) {
       })
     ).toEqual([SITE_KEY]);
     await page.evaluate(() =>
-      (window as unknown as { __faucetTest: { solve(): void } }).__faucetTest.solve()
+      { (window as unknown as { __faucetTest: { solve(): void } }).__faucetTest.solve(); }
     );
     await expect(submit).toBeEnabled();
     await page.evaluate(() =>
-      (window as unknown as { __faucetTest: { expire(): void } }).__faucetTest.expire()
+      { (window as unknown as { __faucetTest: { expire(): void } }).__faucetTest.expire(); }
     );
     await expect(submit).toBeDisabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

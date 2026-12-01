@@ -21,7 +21,7 @@ export default function PreferenceDetails({
     <details
       className={className}
       open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onToggle={(event) => { setOpen(event.currentTarget.open); }}
     >
       {children}
     </details>

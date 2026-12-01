@@ -1,6 +1,7 @@
 import axios from 'axios';
 import type { ContractMeta, PendingTransaction } from '@/app/types';
 import config from '../../config';
+import { isArray, isRecord } from './guards';
 
 export type PendingStatus = 'pending' | 'mined' | 'dropped' | 'unavailable';
 
@@ -10,26 +11,81 @@ export interface PendingStatusResult {
   targetContract?: ContractMeta;
 }
 
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
+}
+
+function isOptionalNumber(value: unknown): value is number | undefined {
+  return value === undefined || typeof value === 'number';
+}
+
+function isContractMeta(value: unknown): value is ContractMeta {
+  return (
+    isRecord(value) &&
+    isOptionalString(value.name) &&
+    isOptionalString(value.symbol) &&
+    isOptionalString(value.tokenStandard) &&
+    (value.verified === undefined || typeof value.verified === 'boolean') &&
+    isOptionalString(value.contractName) &&
+    isOptionalString(value.abi) &&
+    isOptionalString(value.provenanceStatus)
+  );
+}
+
+function isPendingTransactionRecord(value: unknown): value is PendingTransaction {
+  return (
+    isRecord(value) &&
+    typeof value.hash === 'string' &&
+    (value.status === 'pending' || value.status === 'mined' || value.status === 'dropped') &&
+    (value.accessList === undefined || isArray(value.accessList)) &&
+    (value.blockHash === undefined || value.blockHash === null) &&
+    isOptionalString(value.blockNumber) &&
+    isOptionalString(value.chainId) &&
+    isOptionalString(value.from) &&
+    isOptionalString(value.gas) &&
+    isOptionalString(value.gasPrice) &&
+    isOptionalString(value.input) &&
+    isOptionalString(value.maxFeePerGas) &&
+    isOptionalString(value.maxPriorityFeePerGas) &&
+    isOptionalString(value.nonce) &&
+    isOptionalString(value.publicKey) &&
+    (value.to === undefined || value.to === null || typeof value.to === 'string') &&
+    (value.transactionIndex === undefined || value.transactionIndex === null) &&
+    isOptionalString(value.type) &&
+    isOptionalString(value.value) &&
+    isOptionalNumber(value.lastSeen) &&
+    isOptionalNumber(value.createdAt)
+  );
+}
+
 /** Only explicit endpoint absence establishes dropped; upstream failures retry. */
 export async function fetchPendingTransactionStatus(hash: string): Promise<PendingStatusResult> {
   try {
-    const response = await axios.get(`${config.handlerUrl}/pending-transaction/${hash}`);
-    const transaction = response.data?.transaction;
-    if (transaction?.status === 'mined') return { status: 'mined' };
-    if (transaction?.status === 'pending') {
-      return { status: 'pending', transaction, targetContract: response.data.targetContract };
+    const response = await axios.get<unknown>(`${config.handlerUrl}/pending-transaction/${hash}`);
+    const payload = isRecord(response.data) ? response.data : null;
+    const rawTx = payload && isRecord(payload.transaction) ? payload.transaction : null;
+    if (rawTx?.status === 'mined') return { status: 'mined' };
+    if (isPendingTransactionRecord(rawTx) && rawTx.status === 'pending') {
+      const targetContract = isContractMeta(payload?.targetContract)
+        ? payload.targetContract
+        : undefined;
+      return { status: 'pending', transaction: rawTx, targetContract };
     }
     return { status: 'unavailable' };
   } catch (error) {
-    if (!axios.isAxiosError(error) || error.response?.status !== 404) {
+    if (!axios.isAxiosError<unknown>(error) || error.response?.status !== 404) {
       return { status: 'unavailable' };
     }
-    if (error.response.data?.status === 'mined') return { status: 'mined' };
+    if (isRecord(error.response.data) && error.response.data.status === 'mined') {
+      return { status: 'mined' };
+    }
   }
 
   try {
-    const response = await axios.get(`${config.handlerUrl}/tx/${hash}`);
-    return response.data?.response?.TxHash?.toLowerCase() === hash.toLowerCase()
+    const response = await axios.get<unknown>(`${config.handlerUrl}/tx/${hash}`);
+    const payload = isRecord(response.data) ? response.data : null;
+    const tx = payload && isRecord(payload.response) ? payload.response : null;
+    return typeof tx?.TxHash === 'string' && tx.TxHash.toLowerCase() === hash.toLowerCase()
       ? { status: 'mined' }
       : { status: 'unavailable' };
   } catch (error) {

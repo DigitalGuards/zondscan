@@ -1,7 +1,11 @@
 import 'server-only';
 import { cache } from 'react';
-import { isRecord, isArray } from '../../lib/guards';
-import type { AddressData } from '@/app/types';
+import { isRecord, isArray, isStringRecord } from '../../lib/guards';
+import type { AddressData, CompilerProvenance, ContractData } from '@/app/types';
+import {
+  parseInternalTransactionRow,
+  parseTransactionRow,
+} from '../../lib/addressAggregateParser';
 import { decodeToHex, formatAddress } from '../../lib/helpers';
 import { canonicalizeQrlAddress } from '../../lib/qrlAddress';
 import { hasQnsSuffix, normalizeQnsName } from '../../lib/qns';
@@ -266,6 +270,112 @@ const fetchReverseQnsAddress = cache(
   }
 );
 
+function formatGasQuantity(value: unknown): string {
+  if (typeof value === 'number') return `0x${value.toString(16)}`;
+  if (typeof value === 'string' && value.length > 0) return `0x${value}`;
+  return '0x0';
+}
+
+function parseCompilerProvenance(value: unknown): CompilerProvenance | null | undefined {
+  if (value === null) return null;
+  if (!isRecord(value)) return undefined;
+  if (
+    typeof value.schema !== 'string' ||
+    typeof value.kind !== 'string' ||
+    typeof value.buildId !== 'string' ||
+    typeof value.executionDigest !== 'string' ||
+    !isArray(value.components)
+  ) {
+    return undefined;
+  }
+  const components = value.components.flatMap((c) =>
+    isRecord(c) && typeof c.name === 'string' && typeof c.sha256 === 'string'
+      ? [{ name: c.name, sha256: c.sha256 }]
+      : []
+  );
+  return {
+    schema: value.schema,
+    kind: value.kind,
+    buildId: value.buildId,
+    executionDigest: value.executionDigest,
+    components,
+  };
+}
+
+function parseContractData(raw: unknown): ContractData | null {
+  if (!isRecord(raw)) return null;
+  const contract: ContractData = {
+    creatorAddress: typeof raw.creatorAddress === 'string' ? raw.creatorAddress : '',
+    address: typeof raw.address === 'string' ? raw.address : '',
+    contractCode: typeof raw.contractCode === 'string' ? raw.contractCode : '',
+    creationTransaction: typeof raw.creationTransaction === 'string' ? raw.creationTransaction : '',
+    isToken: typeof raw.isToken === 'boolean' ? raw.isToken : false,
+    status: typeof raw.status === 'string' ? raw.status : '',
+    decimals: typeof raw.decimals === 'number' ? raw.decimals : 0,
+    name: typeof raw.name === 'string' ? raw.name : '',
+    symbol: typeof raw.symbol === 'string' ? raw.symbol : '',
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
+    verified: typeof raw.verified === 'boolean' ? raw.verified : false,
+  };
+
+  const optionalStrings = [
+    'creatorAddressProvenance',
+    'contractCodeSha256',
+    'creationBlockNumber',
+    'creationBlockHash',
+    'chainId',
+    'tokenStandard',
+    'metadataURI',
+    'metadataName',
+    'metadataDescription',
+    'metadataImage',
+    'metadataExternalURL',
+    'metadataFetchedAt',
+    'metadataFetchError',
+    'sourceCode',
+    'abi',
+    'contractName',
+    'compilerVersion',
+    'verificationArtifactDigest',
+    'primarySourcePath',
+    'evmVersion',
+    'constructorArguments',
+    'license',
+    'verificationMethod',
+    'verifiedAt',
+    'aiExplanation',
+    'aiExplanationAt',
+    'aiExplanationModel',
+    'aiExplanationSourceDigest',
+  ] as const;
+  for (const key of optionalStrings) {
+    const val = raw[key];
+    if (typeof val === 'string') contract[key] = val;
+  }
+  if (typeof raw.genesisContract === 'boolean') contract.genesisContract = raw.genesisContract;
+  if (typeof raw.hasERC165 === 'boolean') contract.hasERC165 = raw.hasERC165;
+  if (typeof raw.viaIR === 'boolean') contract.viaIR = raw.viaIR;
+  if (typeof raw.optimizationEnabled === 'boolean') {
+    contract.optimizationEnabled = raw.optimizationEnabled;
+  }
+  if (typeof raw.optimizationRuns === 'number') contract.optimizationRuns = raw.optimizationRuns;
+  if (isStringRecord(raw.imports)) contract.imports = raw.imports;
+  if (isStringRecord(raw.libraries)) contract.libraries = raw.libraries;
+
+  if (raw.verificationRecordSchema === null || typeof raw.verificationRecordSchema === 'string') {
+    contract.verificationRecordSchema = raw.verificationRecordSchema;
+  }
+  const provenance = parseCompilerProvenance(raw.compilerProvenance);
+  if (provenance !== undefined) {
+    contract.compilerProvenance = provenance;
+  }
+  if (raw.sourceBundleDigest === null || typeof raw.sourceBundleDigest === 'string') {
+    contract.sourceBundleDigest = raw.sourceBundleDigest;
+  }
+
+  return contract;
+}
+
 async function fetchAddressData(
   address: string,
   handlerUrl: string | undefined,
@@ -283,40 +393,44 @@ async function fetchAddressData(
     const payload = await response.json();
     if (!isRecord(payload)) return null;
 
-    const transactions = payload.transactions_by_address;
-    if (isArray(transactions)) {
-      payload.transactions_by_address = transactions.map((transaction) => {
-        if (!isRecord(transaction)) return transaction;
-        const gasUsed = transaction.gasUsed;
-        const gasPrice = transaction.gasPrice;
+    const rawTxs = isArray(payload.transactions_by_address) ? payload.transactions_by_address : [];
+    const transactions = rawTxs
+      .map((transaction) => {
+        if (!isRecord(transaction)) return null;
+        const parsed = parseTransactionRow(transaction);
+        if (!parsed) return null;
         return {
-          ...transaction,
+          ...parsed,
           gasUsedStr:
-            transaction.gasUsedStr ||
-            (gasUsed
-              ? `0x${typeof gasUsed === 'number' ? gasUsed.toString(16) : String(gasUsed)}`
-              : '0x0'),
+            typeof transaction.gasUsedStr === 'string' && transaction.gasUsedStr
+              ? transaction.gasUsedStr
+              : formatGasQuantity(transaction.gasUsed),
           gasPriceStr:
-            transaction.gasPriceStr ||
-            (gasPrice
-              ? `0x${typeof gasPrice === 'number' ? gasPrice.toString(16) : String(gasPrice)}`
-              : '0x0'),
+            typeof transaction.gasPriceStr === 'string' && transaction.gasPriceStr
+              ? transaction.gasPriceStr
+              : formatGasQuantity(transaction.gasPrice),
         };
-      });
-    }
+      })
+      .filter((tx): tx is NonNullable<typeof tx> => tx !== null);
 
-    const contractCode = payload.contract_code;
+    const rawInternalTxs = isArray(payload.internal_transactions_by_address)
+      ? payload.internal_transactions_by_address
+      : [];
+    const internalTransactions = rawInternalTxs
+      .map(parseInternalTransactionRow)
+      .filter((tx): tx is NonNullable<typeof tx> => tx !== null);
+
+    let contractCode = parseContractData(payload.contract_code);
     if (
-      isRecord(contractCode) &&
-      typeof contractCode.contractCode === 'string' &&
-      contractCode.contractCode
+      contractCode &&
+      contractCode.contractCode &&
+      isRecord(payload.contract_code)
     ) {
-      const creatorBytes = contractCode.contractCreatorAddress;
-      const addressBytes = contractCode.contractAddress;
+      const creatorBytes = payload.contract_code.contractCreatorAddress;
+      const addressBytes = payload.contract_code.contractAddress;
       const rawCreatorAddress =
         typeof creatorBytes === 'string' ? `0x${decodeToHex(creatorBytes)}` : '0x0';
-
-      payload.contract_code = {
+      contractCode = {
         ...contractCode,
         decodedCreatorAddress: formatAddress(rawCreatorAddress),
         decodedContractAddress:
@@ -327,7 +441,33 @@ async function fetchAddressData(
       };
     }
 
-    return payload as unknown as AddressData;
+    const addressBalance =
+      isRecord(payload.address) && typeof payload.address.balance === 'number'
+        ? payload.address.balance
+        : 0;
+
+    const addressData: AddressData = {
+      address: { balance: addressBalance },
+      rank: typeof payload.rank === 'number' ? payload.rank : 0,
+      transactions_by_address: transactions,
+      internal_transactions_by_address: internalTransactions,
+      contract_code: contractCode,
+      response: payload.response,
+    };
+    if (typeof payload.transactions_count === 'number') {
+      addressData.transactions_count = payload.transactions_count;
+    }
+    if (typeof payload.internal_transactions_count === 'number') {
+      addressData.internal_transactions_count = payload.internal_transactions_count;
+    }
+    if (typeof payload.first_seen === 'number') {
+      addressData.first_seen = payload.first_seen;
+    }
+    if (typeof payload.last_seen === 'number') {
+      addressData.last_seen = payload.last_seen;
+    }
+
+    return addressData;
   } catch (error) {
     console.error('Error fetching address data:', error);
     return null;

@@ -10,9 +10,9 @@ export default function AddressHighlights() {
   const pathname = usePathname();
   useEffect(() => {
     const clear = () =>
-      document
+      { document
         .querySelectorAll('[data-address-highlight]')
-        .forEach((element) => element.removeAttribute('data-address-highlight'));
+        .forEach((element) => { element.removeAttribute('data-address-highlight'); }); };
     if (!preferences.highlightAddresses) return clear;
     let pointerAddress: string | undefined;
     let focusAddress: string | undefined;

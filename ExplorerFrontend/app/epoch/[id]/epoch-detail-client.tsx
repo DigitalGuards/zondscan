@@ -1,6 +1,6 @@
 'use client';
 
-import { isRecord } from '../../lib/guards';
+import { isArray, isRecord, InvalidInputError } from '../../lib/guards';
 
 import TimeDisplay from '../../components/TimeDisplay';
 
@@ -45,6 +45,56 @@ interface EpochDetail {
   headEpoch: string;
   proposedCount: number;
   missedCount: number;
+}
+
+function nullableNumber(value: unknown): number | null {
+  return typeof value === 'number' ? value : null;
+}
+
+function parseEpochDetail(raw: unknown): EpochDetail {
+  if (!isRecord(raw) || typeof raw.epoch !== 'string') {
+    throw new InvalidInputError('Invalid epoch detail response');
+  }
+  const blocks: EpochSlot[] = isArray(raw.blocks)
+    ? raw.blocks.flatMap((slot) =>
+        isRecord(slot) && typeof slot.slot === 'number' && typeof slot.status === 'string'
+          ? [
+              {
+                slot: slot.slot,
+                status: slot.status,
+                timestamp: typeof slot.timestamp === 'string' ? slot.timestamp : undefined,
+                proposerIndex:
+                  typeof slot.proposerIndex === 'string' ? slot.proposerIndex : undefined,
+                proposerPubkey:
+                  typeof slot.proposerPubkey === 'string' ? slot.proposerPubkey : undefined,
+                blockNumber: typeof slot.blockNumber === 'string' ? slot.blockNumber : undefined,
+                transactions: typeof slot.transactions === 'number' ? slot.transactions : 0,
+                gasUsed: typeof slot.gasUsed === 'string' ? slot.gasUsed : undefined,
+                blockHash: typeof slot.blockHash === 'string' ? slot.blockHash : undefined,
+              },
+            ]
+          : []
+      )
+    : [];
+  return {
+    epoch: raw.epoch,
+    timestamp: typeof raw.timestamp === 'number' ? raw.timestamp : 0,
+    status: typeof raw.status === 'string' ? raw.status : 'unknown',
+    validatorsCount: nullableNumber(raw.validatorsCount),
+    activeCount: nullableNumber(raw.activeCount),
+    pendingCount: nullableNumber(raw.pendingCount),
+    exitedCount: nullableNumber(raw.exitedCount),
+    slashedCount: nullableNumber(raw.slashedCount),
+    totalStaked: typeof raw.totalStaked === 'string' ? raw.totalStaked : null,
+    startSlot: typeof raw.startSlot === 'number' ? raw.startSlot : 0,
+    endSlot: typeof raw.endSlot === 'number' ? raw.endSlot : 0,
+    blocks,
+    finalizedEpoch: typeof raw.finalizedEpoch === 'string' ? raw.finalizedEpoch : '0',
+    justifiedEpoch: typeof raw.justifiedEpoch === 'string' ? raw.justifiedEpoch : '0',
+    headEpoch: typeof raw.headEpoch === 'string' ? raw.headEpoch : '0',
+    proposedCount: typeof raw.proposedCount === 'number' ? raw.proposedCount : 0,
+    missedCount: typeof raw.missedCount === 'number' ? raw.missedCount : 0,
+  };
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -151,8 +201,11 @@ export default function EpochDetailClient({ epochId }: { epochId: string }): JSX
   const { data, isPending: loading, error: queryError } = useQuery({
     queryKey: ['epoch-detail', epochId],
     queryFn: async ({ signal }): Promise<EpochDetail> => {
-      const res = await axios.get<EpochDetail>(`${config.handlerUrl}/epoch/${epochId}`, { signal, timeout: 15000 });
-      return res.data;
+      const res = await axios.get<unknown>(`${config.handlerUrl}/epoch/${epochId}`, {
+        signal,
+        timeout: 15000,
+      });
+      return parseEpochDetail(res.data);
     },
     refetchInterval: 30000,
     refetchIntervalInBackground: false,

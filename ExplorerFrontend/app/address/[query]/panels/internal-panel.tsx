@@ -111,7 +111,7 @@ export default function InternalPanel({
         cell: (info) => {
           const raw = info.getValue();
           if (!raw) return <span>-</span>;
-          const a = formatAddress(String(raw));
+          const a = formatAddress(raw);
           return (
             <Link href={'/address/' + a} title={a}>
               <AddressText address={a} />
@@ -124,7 +124,7 @@ export default function InternalPanel({
         cell: (info) => {
           const raw = info.getValue();
           if (!raw) return <span>-</span>;
-          const a = formatAddress(String(raw));
+          const a = formatAddress(raw);
           return (
             <Link href={'/address/' + a} title={a}>
               <AddressText address={a} />
@@ -220,10 +220,10 @@ export default function InternalPanel({
             <div className="text-xs text-text-secondary">From</div>
             {r.From ? (
               <Link
-                href={'/address/' + formatAddress(String(r.From))}
+                href={'/address/' + formatAddress(r.From)}
                 className="text-sm text-accent hover:text-accent-hover break-all"
               >
-                <AddressText address={formatAddress(String(r.From))} />
+                <AddressText address={formatAddress(r.From)} />
               </Link>
             ) : (
               <div className="text-sm text-text-primary">-</div>
@@ -234,10 +234,10 @@ export default function InternalPanel({
             <div className="text-xs text-text-secondary">To</div>
             {r.To ? (
               <Link
-                href={'/address/' + formatAddress(String(r.To))}
+                href={'/address/' + formatAddress(r.To)}
                 className="text-sm text-accent hover:text-accent-hover break-all"
               >
-                <AddressText address={formatAddress(String(r.To))} />
+                <AddressText address={formatAddress(r.To)} />
               </Link>
             ) : (
               <div className="text-sm text-text-primary">-</div>
@@ -280,7 +280,7 @@ export default function InternalPanel({
           <div className="flex items-center space-x-4">
             <DebouncedInput
               value={filter}
-              onChange={(v) => setFilter(String(v))}
+              onChange={(v) => { setFilter(v); }}
               className="px-4 py-2 text-sm bg-background border border-border rounded-lg focus:outline-none focus:border-accent text-text-primary w-full md:w-auto"
               placeholder="Search this page..."
             />
@@ -335,10 +335,10 @@ export default function InternalPanel({
         pageCount={pageCount}
         canPrev={page > 1}
         canNext={page < pageCount}
-        goFirst={() => setPage(1)}
-        goPrev={() => setPage(Math.max(1, page - 1))}
-        goNext={() => setPage(Math.min(pageCount, page + 1))}
-        goLast={() => setPage(pageCount)}
+        goFirst={() => { setPage(1); }}
+        goPrev={() => { setPage(Math.max(1, page - 1)); }}
+        goNext={() => { setPage(Math.min(pageCount, page + 1)); }}
+        goLast={() => { setPage(pageCount); }}
       />
     </div>
   );

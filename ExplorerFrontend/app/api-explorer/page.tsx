@@ -43,7 +43,7 @@ const EXAMPLE_CONTRACT = 'Q' + '30'.repeat(64);
 const EXAMPLE_TX = '0x9c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d';
 
 /** Path-parameter example values, keyed by spec path. */
-const PATH_EXAMPLES: Record<string, Record<string, string>> = {
+const PATH_EXAMPLES: Partial<Record<string, Partial<Record<string, string>>>> = {
   '/api/block/{query}': { query: '148512' },
   '/api/tx/{query}': { query: EXAMPLE_TX },
   '/api/coinbase/{query}': { query: EXAMPLE_TX },
@@ -68,12 +68,12 @@ const PATH_EXAMPLES: Record<string, Record<string, string>> = {
 };
 
 /** Query-string overrides for paths whose defaults alone make a poor example. */
-const QUERY_EXAMPLES: Record<string, string> = {
+const QUERY_EXAMPLES: Partial<Record<string, string>> = {
   '/search': 'q=148512',
 };
 
 /** Full curl commands for the POST endpoints (bodies vary per endpoint). */
-const POST_CURL: Record<string, string> = {
+const POST_CURL: Partial<Record<string, string>> = {
   '/api/getBalance': `curl -s -X POST "${siteUrl('/api/getBalance')}" --data-urlencode "address=${EXAMPLE_WALLET}"`,
   '/api/contract/verify': `curl -s -X POST "${siteUrl('/api/contract/verify')}" -H "Content-Type: application/json" -d '{"address":"${EXAMPLE_CONTRACT}","sourceCode":"<contract source>","contractName":"ExampleToken"}'`,
   '/api/contract/call': `curl -s -X POST "${siteUrl('/api/contract/call')}" -H "Content-Type: application/json" -d '{"to":"${EXAMPLE_CONTRACT}","data":"0x06fdde03"}'`,
@@ -96,12 +96,19 @@ function describeType(param: OpenApiParameter): string {
   return typeof type === 'string' ? type : 'string';
 }
 
+function formatScalarDefault(value: unknown): string | null {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  return null;
+}
+
 function describeParam(param: OpenApiParameter): string {
   const parts: string[] = [];
   if (param.description) parts.push(param.description);
   const schema = param.schema ?? {};
-  const def = schema['default'];
-  if (def !== undefined) parts.push(`Default ${String(def)}.`);
+  const def = formatScalarDefault(schema['default']);
+  if (def !== null) parts.push(`Default ${def}.`);
   return parts.join(' ');
 }
 
@@ -159,8 +166,8 @@ function exampleQuery(path: string, parameters: OpenApiParameter[]): string {
   const parts: string[] = [];
   for (const param of parameters) {
     if (param.in !== 'query') continue;
-    const def = (param.schema ?? {})['default'];
-    if (def !== undefined) parts.push(`${param.name}=${String(def)}`);
+    const def = formatScalarDefault((param.schema ?? {})['default']);
+    if (def !== null) parts.push(`${param.name}=${def}`);
   }
   return parts.join('&');
 }

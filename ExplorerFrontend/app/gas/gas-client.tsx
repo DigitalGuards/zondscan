@@ -5,6 +5,7 @@ import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
 import config from '../../config';
 import Badge from '../components/Badge';
+import { isArray, isOneOf, isRecord, InvalidInputError } from '../lib/guards';
 import { formatGasPrice, hexToBigInt, hexToNumber, formatBigGas } from '../lib/helpers';
 import {
   formatWeiCompact,
@@ -43,6 +44,62 @@ interface GasHistoryRow {
 interface GasHistoryResp {
   range: '24h' | '7d';
   data: GasHistoryRow[];
+}
+
+const GAS_RANGES = ['24h', '7d'] as const;
+
+function parseGasSummary(raw: unknown): GasSummary {
+  if (!isRecord(raw)) throw new InvalidInputError('Invalid gas summary');
+  const histogram = isArray(raw.gasPriceHistogram)
+    ? raw.gasPriceHistogram.flatMap((b) =>
+        isRecord(b) &&
+        typeof b.shorLow === 'number' &&
+        typeof b.shorHigh === 'number' &&
+        typeof b.count === 'number'
+          ? [{ shorLow: b.shorLow, shorHigh: b.shorHigh, count: b.count }]
+          : []
+      )
+    : [];
+  return {
+    avgGasPriceHex: typeof raw.avgGasPriceHex === 'string' ? raw.avgGasPriceHex : '0x0',
+    avgGasUsedHex: typeof raw.avgGasUsedHex === 'string' ? raw.avgGasUsedHex : '0x0',
+    avgGasLimitHex: typeof raw.avgGasLimitHex === 'string' ? raw.avgGasLimitHex : '0x0',
+    avgBlockTimeSec: typeof raw.avgBlockTimeSec === 'number' ? raw.avgBlockTimeSec : null,
+    pendingCount: typeof raw.pendingCount === 'number' ? raw.pendingCount : 0,
+    lastBlockNumberHex: typeof raw.lastBlockNumberHex === 'string' ? raw.lastBlockNumberHex : '0x0',
+    lastGasUsedHex: typeof raw.lastGasUsedHex === 'string' ? raw.lastGasUsedHex : '0x0',
+    lastGasLimitHex: typeof raw.lastGasLimitHex === 'string' ? raw.lastGasLimitHex : '0x0',
+    gasPriceHistogram: histogram,
+    qrlUsdPrice: typeof raw.qrlUsdPrice === 'number' ? raw.qrlUsdPrice : undefined,
+  };
+}
+
+function parseGasHistoryResp(raw: unknown, fallbackRange: '24h' | '7d'): GasHistoryResp {
+  if (!isRecord(raw)) throw new InvalidInputError('Invalid gas history');
+  const rows: GasHistoryRow[] = isArray(raw.data)
+    ? raw.data.flatMap((r) =>
+        isRecord(r) && typeof r.blockNumber === 'number' && typeof r.timestamp === 'number'
+          ? [
+              {
+                blockNumber: r.blockNumber,
+                timestamp: r.timestamp,
+                gasUsed: typeof r.gasUsed === 'string' ? r.gasUsed : '0x0',
+                gasLimit: typeof r.gasLimit === 'string' ? r.gasLimit : '0x0',
+                baseFeePerGas: typeof r.baseFeePerGas === 'string' ? r.baseFeePerGas : '0x0',
+                baseFeeBurnedWei:
+                  typeof r.baseFeeBurnedWei === 'string' ? r.baseFeeBurnedWei : undefined,
+                priorityTipsWei:
+                  typeof r.priorityTipsWei === 'string' ? r.priorityTipsWei : undefined,
+                txCount: typeof r.txCount === 'number' ? r.txCount : 0,
+              },
+            ]
+          : []
+      )
+    : [];
+  return {
+    range: isOneOf(raw.range, GAS_RANGES) ? raw.range : fallbackRange,
+    data: rows,
+  };
 }
 
 // Cost of a `gas` units transaction at `gasPriceHex` (Planck) in USD,
@@ -323,7 +380,7 @@ function FeeBurnChart({ rows, range }: { rows: GasHistoryRow[]; range: '24h' | '
 }
 
 function HistogramChart({ buckets }: { buckets: GasSummary['gasPriceHistogram'] }): JSX.Element {
-  if (!buckets || buckets.length === 0) {
+  if (buckets.length === 0) {
     return <div className="text-center text-text-muted text-sm py-12">Mempool is empty.</div>;
   }
   const w = 800;
@@ -380,8 +437,8 @@ export default function GasClient(): JSX.Element {
   const summaryQuery = useQuery<GasSummary>({
     queryKey: ['gas-summary'],
     queryFn: async () => {
-      const r = await axios.get<GasSummary>(`${config.handlerUrl}/gas/summary`);
-      return r.data;
+      const r = await axios.get<unknown>(`${config.handlerUrl}/gas/summary`);
+      return parseGasSummary(r.data);
     },
     refetchInterval: 10000,
     refetchIntervalInBackground: false,
@@ -393,8 +450,8 @@ export default function GasClient(): JSX.Element {
   const historyQuery = useQuery<GasHistoryResp>({
     queryKey: ['gas-history', range],
     queryFn: async () => {
-      const r = await axios.get<GasHistoryResp>(`${config.handlerUrl}/gas/history?range=${range}`);
-      return r.data;
+      const r = await axios.get<unknown>(`${config.handlerUrl}/gas/history?range=${range}`);
+      return parseGasHistoryResp(r.data, range);
     },
     retry: 2,
   });
@@ -437,7 +494,7 @@ export default function GasClient(): JSX.Element {
             <button
               key={r}
               type="button"
-              onClick={() => setRange(r)}
+              onClick={() => { setRange(r); }}
               className={`text-xs px-3.5 py-1.5 rounded-lg font-medium transition-colors ${
                 range === r
                   ? 'bg-accent text-background font-semibold'

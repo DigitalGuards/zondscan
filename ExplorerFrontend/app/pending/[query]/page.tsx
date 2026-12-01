@@ -3,26 +3,21 @@ import type { Metadata } from 'next';
 import PendingList from './PendingList';
 import axios from 'axios';
 import config from '../../../config';
-import type { PendingTransaction } from '@/app/types';
 import { sharedMetadata } from '../../lib/seo/metaData';
-
-interface PaginatedResponse {
-  transactions: PendingTransaction[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}
+import {
+  parsePendingTransactionsPage,
+  type PendingTransactionsPage as PaginatedResponse,
+} from '../../lib/listResponses';
 
 async function fetchInitialData(page: number): Promise<PaginatedResponse> {
   try {
-    const response = await axios.get<PaginatedResponse>(`${config.handlerUrl}/pending-transactions`, {
+    const response = await axios.get<unknown>(`${config.handlerUrl}/pending-transactions`, {
       params: {
         page,
         limit: 10
       }
     });
-    return response.data;
+    return parsePendingTransactionsPage(response.data, page, 10);
   } catch (error) {
     console.error('Error fetching initial pending transactions:', error);
     // Return empty initial state that matches the PaginatedResponse interface

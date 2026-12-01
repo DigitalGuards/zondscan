@@ -29,7 +29,8 @@ it('coalesces concurrent requests and caches only validated rates for one hour',
   for (const response of await Promise.all(requests)) {
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toContain('s-maxage=3600');
-    expect((await response.json()).rates).toMatchObject({ USD: 1, EUR: 0.85 });
+    const payload: unknown = await response.json();
+    expect(payload).toMatchObject({ rates: { USD: 1, EUR: 0.85 } });
   }
   expect((await GET()).status).toBe(200);
   expect(fetchMock).toHaveBeenCalledTimes(1);

@@ -2,6 +2,15 @@ jest.mock('server-only', () => ({}));
 
 import { GET, POST } from './route';
 import { NextRequest } from 'next/server';
+import { isRecord } from '../../lib/guards';
+
+async function readJsonRecord(response: Response): Promise<Record<string, unknown>> {
+  const payload: unknown = await response.json();
+  if (!isRecord(payload)) {
+    throw new Error('Expected JSON object response');
+  }
+  return payload;
+}
 
 describe('public faucet runtime status', () => {
   const original = { ...process.env };
@@ -45,9 +54,9 @@ describe('public faucet runtime status', () => {
   });
 
   it('reads changed runtime keys on every request after the module is loaded', async () => {
-    expect((await GET().json()).turnstileSiteKey).toBe('runtime-key-first');
+    expect((await readJsonRecord(GET())).turnstileSiteKey).toBe('runtime-key-first');
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = 'runtime-key-second';
-    expect((await GET().json()).turnstileSiteKey).toBe('runtime-key-second');
+    expect((await readJsonRecord(GET())).turnstileSiteKey).toBe('runtime-key-second');
   });
 
   it.each(['', 'invalid key', '<script>'])(
@@ -56,7 +65,7 @@ describe('public faucet runtime status', () => {
       process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = key;
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
       try {
-        const result = await GET().json();
+        const result = await readJsonRecord(GET());
         expect(result.turnstileSiteKey).toBeNull();
         expect(result.captchaEnabled).toBe(Boolean(key));
       } finally {

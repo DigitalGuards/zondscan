@@ -62,13 +62,13 @@ export default function ContractTabs({ contractData }: ContractTabsProps): JSX.E
         aria-label="Contract sections"
         className="flex gap-1 border-b border-border mb-3 md:mb-4"
       >
-        <TabButton active={tab === 'code'} onClick={() => setTab('code')}>
+        <TabButton active={tab === 'code'} onClick={() => { setTab('code'); }}>
           Code
         </TabButton>
-        <TabButton active={tab === 'read'} onClick={() => setTab('read')}>
+        <TabButton active={tab === 'read'} onClick={() => { setTab('read'); }}>
           Read
         </TabButton>
-        <TabButton active={tab === 'write'} onClick={() => setTab('write')}>
+        <TabButton active={tab === 'write'} onClick={() => { setTab('write'); }}>
           Write
         </TabButton>
       </div>
@@ -111,7 +111,7 @@ function CodeTab({
   parsedAbi,
 }: {
   contractData: ContractData;
-  parsedAbi: unknown | null;
+  parsedAbi: unknown;
 }) {
   if (!contractData.verified) {
     return (
@@ -181,7 +181,7 @@ function CompilerSettings({ contractData }: { contractData: ContractData }) {
   );
 }
 
-function AbiPanel({ abi, raw }: { abi: unknown | null; raw: string }) {
+function AbiPanel({ abi, raw }: { abi: unknown; raw: string }) {
   const [expanded, setExpanded] = useState(false);
   // Hooks must be called unconditionally, the early return below cannot
   // precede useMemo. raw='' is a cheap input for JSON.stringify so the
@@ -203,7 +203,7 @@ function AbiPanel({ abi, raw }: { abi: unknown | null; raw: string }) {
         <div className="flex gap-2">
           <button
             type="button"
-            onClick={() => setExpanded((e) => !e)}
+            onClick={() => { setExpanded((e) => !e); }}
             aria-expanded={expanded}
             className="inline-flex items-center px-3 py-1.5 rounded-lg bg-card-gradient border border-border hover:border-accent text-sm text-text-secondary hover:text-accent transition-colors"
           >

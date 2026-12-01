@@ -116,7 +116,7 @@ function AiExplainCardRecord({ contractData }: AiExplainCardProps): JSX.Element 
       setIsOwner(account === creator);
     };
     check();
-    const onChange = (): void => check();
+    const onChange = (): void => { check(); };
     qrl.on('accountsChanged', onChange);
     qrl.on('connect', onChange);
     qrl.on('disconnect', onChange);
@@ -202,7 +202,9 @@ function AiExplainCardRecord({ contractData }: AiExplainCardProps): JSX.Element 
           {!explanation && (
             <button
               type="button"
-              onClick={() => call(false)}
+              onClick={() => {
+                void call(false);
+              }}
               disabled={loading}
               className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-accent text-background text-xs font-medium hover:bg-accent-hover transition-colors disabled:opacity-50"
             >
@@ -212,7 +214,9 @@ function AiExplainCardRecord({ contractData }: AiExplainCardProps): JSX.Element 
           {explanation && creatorAuthorizationAvailable && isOwner && (
             <button
               type="button"
-              onClick={() => call(true)}
+              onClick={() => {
+                void call(true);
+              }}
               disabled={loading}
               className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-card-gradient border border-border hover:border-accent text-xs text-text-secondary hover:text-accent transition-colors disabled:opacity-50"
               title="Regenerate (limited to 5 per 7-day window)"

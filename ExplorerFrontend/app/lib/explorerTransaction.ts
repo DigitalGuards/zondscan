@@ -11,14 +11,14 @@ interface TransactionProvider {
  * requesting wallet approval. The wallet also enforces the explicit chainId. */
 export async function sendExplorerTransaction(
   provider: TransactionProvider,
-  tx: Record<string, string>
+  tx: Record<string, string | undefined>
 ): Promise<string> {
   const expectedChainId = CURRENT_EXPLORER_CHAIN_ID_HEX;
   if (expectedChainId !== '0x301825') {
     throw new Error('Contract writes are unavailable for this explorer network');
   }
-  const from = canonicalizeQrlAddress(tx.from);
-  const to = canonicalizeQrlAddress(tx.to);
+  const from = typeof tx.from === 'string' ? canonicalizeQrlAddress(tx.from) : null;
+  const to = typeof tx.to === 'string' ? canonicalizeQrlAddress(tx.to) : null;
   if (!from || !to) throw new Error('Contract writes require current QIP-55 addresses');
   if (tx.chainId !== undefined && tx.chainId !== expectedChainId) {
     throw new Error('Transaction chain does not match this explorer');

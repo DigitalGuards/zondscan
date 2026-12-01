@@ -42,7 +42,7 @@ export interface ContractData {
   /** ERC-20 / ERC-721 / ERC-1155 / empty for unclassified. Drives the
    *  "Token Contract" / "NFT Collection" / "Multi-Token Collection"
    *  header in address-view + token-contract-view. */
-  tokenStandard?: 'ERC-20' | 'ERC-721' | 'ERC-1155' | string;
+  tokenStandard?: string;
   hasERC165?: boolean;
   status: string;
   decimals: number;
@@ -100,6 +100,9 @@ export interface ContractData {
   aiExplanationAt?: string;
   aiExplanationModel?: string;
   aiExplanationSourceDigest?: string;
+  decodedCreatorAddress?: string;
+  decodedContractAddress?: string;
+  contractSize?: number;
 }
 
 /**

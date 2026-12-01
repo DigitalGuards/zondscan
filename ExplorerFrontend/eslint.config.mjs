@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint';
 const typeScriptFiles = ['**/*.{ts,tsx,mts,cts}'];
 const ratchet = JSON.parse(readFileSync(new URL('./eslint-ratchet.json', import.meta.url), 'utf8'));
 
-export default [
+const eslintConfig = [
   {
     ignores: [
       'build/**',
@@ -84,6 +84,11 @@ export default [
     rules: { 'no-restricted-syntax': 'off' },
   },
   {
+    files: ['app/global-error.tsx'],
+    // Global error boundary renders when the router tree itself has failed and needs a full document reload.
+    rules: { '@next/next/no-html-link-for-pages': 'off' },
+  },
+  {
     files: ['**/*.test.{ts,tsx}', '**/*.fixture.ts', 'e2e/**/*.ts'],
     // Malformed fixtures and mocks may describe values outside production types.
     rules: {
@@ -101,3 +106,5 @@ export default [
         rules: Object.fromEntries(Object.keys(rules).map((rule) => [rule, 'warn'])),
       }))),
 ];
+
+export default eslintConfig;

@@ -104,6 +104,7 @@ describe("VerifiedSourceBundle", () => {
       verificationArtifactDigest: _artifactDigest,
       ...withoutArtifactDigest
     } = current;
+    void _artifactDigest;
     const contractData: ContractData = {
       ...withoutArtifactDigest,
       verificationRecordSchema: VERIFICATION_RECORD_SCHEMA_V1,

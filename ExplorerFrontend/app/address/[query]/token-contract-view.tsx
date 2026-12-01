@@ -1,6 +1,6 @@
 'use client';
 
-import { isOneOf } from '../../lib/guards';
+import { isArray, isOneOf, isRecord } from '../../lib/guards';
 
 import AddressText from '../../components/AddressText';
 import TimeDisplay from '../../components/TimeDisplay';
@@ -62,7 +62,8 @@ interface TokenHolder {
   updatedAt: string;
   // Phase 2: per-id storage for NFT collections. Always absent for ERC-20.
   tokenID?: string;
-  tokenStandard?: 'ERC-20' | 'ERC-721' | 'ERC-1155' | string;
+  // Typically 'ERC-20', 'ERC-721', or 'ERC-1155'.
+  tokenStandard?: string;
 }
 
 interface TokenIDSummary {
@@ -101,6 +102,115 @@ interface CreationTxData {
   GasUsed: string;
   GasPrice: string;
   Value: string;
+}
+
+function strField(rec: Record<string, unknown>, key: string): string {
+  const val = rec[key];
+  return typeof val === 'string' ? val : '';
+}
+
+function numField(rec: Record<string, unknown>, key: string): number {
+  const val = rec[key];
+  return typeof val === 'number' ? val : 0;
+}
+
+function parseTokenInfo(raw: unknown): TokenInfo | null {
+  if (!isRecord(raw)) return null;
+  return {
+    contractAddress: strField(raw, 'contractAddress'),
+    name: strField(raw, 'name'),
+    symbol: strField(raw, 'symbol'),
+    decimals: numField(raw, 'decimals'),
+    totalSupply: strField(raw, 'totalSupply'),
+    holderCount: numField(raw, 'holderCount'),
+    transferCount: numField(raw, 'transferCount'),
+    creatorAddress: strField(raw, 'creatorAddress'),
+    creationTxHash: strField(raw, 'creationTxHash'),
+    creationBlock: strField(raw, 'creationBlock'),
+    genesisContract: typeof raw.genesisContract === 'boolean' ? raw.genesisContract : undefined,
+  };
+}
+
+function parseCreationTx(raw: unknown): CreationTxData | null {
+  if (!isRecord(raw) || !isRecord(raw.response)) return null;
+  const tx = raw.response;
+  return {
+    BlockNumber: strField(tx, 'BlockNumber'),
+    BlockTimestamp: strField(tx, 'BlockTimestamp'),
+    From: strField(tx, 'From'),
+    TxHash: strField(tx, 'TxHash'),
+    GasUsed: strField(tx, 'GasUsed'),
+    GasPrice: strField(tx, 'GasPrice'),
+    Value: strField(tx, 'Value'),
+  };
+}
+
+function parseTokenHoldersResponse(raw: unknown): { holders: TokenHolder[]; totalHolders: number } {
+  if (!isRecord(raw)) return { holders: [], totalHolders: 0 };
+  const holders: TokenHolder[] = [];
+  if (isArray(raw.holders)) {
+    for (const item of raw.holders) {
+      if (!isRecord(item)) continue;
+      holders.push({
+        contractAddress: strField(item, 'contractAddress'),
+        holderAddress: strField(item, 'holderAddress'),
+        balance: strField(item, 'balance'),
+        blockNumber: strField(item, 'blockNumber'),
+        updatedAt: strField(item, 'updatedAt'),
+        tokenID: typeof item.tokenID === 'string' ? item.tokenID : undefined,
+        tokenStandard: typeof item.tokenStandard === 'string' ? item.tokenStandard : undefined,
+      });
+    }
+  }
+  return { holders, totalHolders: numField(raw, 'totalHolders') };
+}
+
+function parseTokenIDsResponse(raw: unknown): { tokens: TokenIDSummary[]; totalTokenIDs: number } {
+  if (!isRecord(raw)) return { tokens: [], totalTokenIDs: 0 };
+  const tokens: TokenIDSummary[] = [];
+  if (isArray(raw.tokens)) {
+    for (const item of raw.tokens) {
+      if (!isRecord(item)) continue;
+      tokens.push({
+        tokenID: strField(item, 'tokenID'),
+        holderCount: numField(item, 'holderCount'),
+        tokenStandard: typeof item.tokenStandard === 'string' ? item.tokenStandard : undefined,
+        blockNumber: typeof item.blockNumber === 'string' ? item.blockNumber : undefined,
+        updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : undefined,
+        name: typeof item.name === 'string' ? item.name : undefined,
+        description: typeof item.description === 'string' ? item.description : undefined,
+        image: typeof item.image === 'string' ? item.image : undefined,
+      });
+    }
+  }
+  return { tokens, totalTokenIDs: numField(raw, 'totalTokenIDs') };
+}
+
+function parseTokenTransfersResponse(raw: unknown): {
+  transfers: TokenTransfer[];
+  totalTransfers: number;
+} {
+  if (!isRecord(raw)) return { transfers: [], totalTransfers: 0 };
+  const transfers: TokenTransfer[] = [];
+  if (isArray(raw.transfers)) {
+    for (const item of raw.transfers) {
+      if (!isRecord(item)) continue;
+      transfers.push({
+        contractAddress: strField(item, 'contractAddress'),
+        from: strField(item, 'from'),
+        to: strField(item, 'to'),
+        amount: strField(item, 'amount'),
+        blockNumber: strField(item, 'blockNumber'),
+        txHash: strField(item, 'txHash'),
+        timestamp: strField(item, 'timestamp'),
+        tokenSymbol: strField(item, 'tokenSymbol'),
+        tokenDecimals: numField(item, 'tokenDecimals'),
+        tokenName: strField(item, 'tokenName'),
+        transferType: strField(item, 'transferType'),
+      });
+    }
+  }
+  return { transfers, totalTransfers: numField(raw, 'totalTransfers') };
 }
 
 interface TokenContractViewProps {
@@ -210,11 +320,11 @@ export default function TokenContractView({
   const holdersPage = holdersPageParam - 1;
   const transfersPage = transfersPageParam - 1;
   const setHoldersPage = useCallback(
-    (p: number) => setHoldersPageParam(p + 1),
+    (p: number) => { setHoldersPageParam(p + 1); },
     [setHoldersPageParam]
   );
   const setTransfersPage = useCallback(
-    (p: number) => setTransfersPageParam(p + 1),
+    (p: number) => { setTransfersPageParam(p + 1); },
     [setTransfersPageParam]
   );
   const [loading, setLoading] = useState(true);
@@ -235,7 +345,7 @@ export default function TokenContractView({
   const [tokensTotal, setTokensTotal] = useState(0);
   const [tokensPageParam, setTokensPageParam] = useUrlIntParam('kp', 1);
   const tokensPage = tokensPageParam - 1;
-  const setTokensPage = useCallback((p: number) => setTokensPageParam(p + 1), [setTokensPageParam]);
+  const setTokensPage = useCallback((p: number) => { setTokensPageParam(p + 1); }, [setTokensPageParam]);
   const limit = 25;
 
   // Fetch token info
@@ -244,14 +354,15 @@ export default function TokenContractView({
       try {
         const res = await fetch(`${handlerUrl}/token/${address}/info`);
         if (res.ok) {
-          const data = await res.json();
-          setTokenInfo(data);
+          const data: unknown = await res.json();
+          const parsed = parseTokenInfo(data);
+          if (parsed) setTokenInfo(parsed);
         }
       } catch (error) {
         console.error('Failed to fetch token info:', error);
       }
     };
-    fetchTokenInfo();
+    void fetchTokenInfo();
   }, [address, handlerUrl]);
 
   // Fetch creation transaction details
@@ -263,16 +374,17 @@ export default function TokenContractView({
       try {
         const res = await fetch(`${handlerUrl}/tx/${creationTxHash}`);
         if (res.ok) {
-          const data = await res.json();
-          if (data.response) {
-            setCreationTx(data.response);
+          const data: unknown = await res.json();
+          const parsed = parseCreationTx(data);
+          if (parsed) {
+            setCreationTx(parsed);
           }
         }
       } catch (error) {
         console.error('Failed to fetch creation tx:', error);
       }
     };
-    fetchCreationTx();
+    void fetchCreationTx();
   }, [tokenInfo?.creationTxHash, contractData.creationTransaction, handlerUrl]);
 
   // Fetch holders when tab is active. Phase 2: append ?tokenID= when the
@@ -290,16 +402,17 @@ export default function TokenContractView({
         if (holderTokenIDFilter) qs.set('tokenID', holderTokenIDFilter);
         const res = await fetch(`${handlerUrl}/token/${address}/holders?${qs.toString()}`);
         if (res.ok) {
-          const data = await res.json();
-          setHolders(data.holders || []);
-          setHoldersTotal(data.totalHolders || 0);
+          const data: unknown = await res.json();
+          const parsed = parseTokenHoldersResponse(data);
+          setHolders(parsed.holders);
+          setHoldersTotal(parsed.totalHolders);
         }
       } catch (error) {
         console.error('Failed to fetch holders:', error);
       }
       setLoading(false);
     };
-    fetchHolders();
+    void fetchHolders();
   }, [address, handlerUrl, activeTab, holdersPage, holderTokenIDFilter]);
 
   // Fetch tokens (distinct tokenID list) when the tokens tab is active.
@@ -313,16 +426,17 @@ export default function TokenContractView({
           `${handlerUrl}/token/${address}/tokens?page=${tokensPage}&limit=${limit}`
         );
         if (res.ok) {
-          const data = await res.json();
-          setTokensList(data.tokens || []);
-          setTokensTotal(data.totalTokenIDs || 0);
+          const data: unknown = await res.json();
+          const parsed = parseTokenIDsResponse(data);
+          setTokensList(parsed.tokens);
+          setTokensTotal(parsed.totalTokenIDs);
         }
       } catch (error) {
         console.error('Failed to fetch tokens:', error);
       }
       setLoading(false);
     };
-    fetchTokens();
+    void fetchTokens();
   }, [address, handlerUrl, activeTab, tokensPage]);
 
   // Fetch transfers when tab is active
@@ -336,16 +450,17 @@ export default function TokenContractView({
           `${handlerUrl}/token/${address}/transfers?page=${transfersPage}&limit=${limit}`
         );
         if (res.ok) {
-          const data = await res.json();
-          setTransfers(data.transfers || []);
-          setTransfersTotal(data.totalTransfers || 0);
+          const data: unknown = await res.json();
+          const parsed = parseTokenTransfersResponse(data);
+          setTransfers(parsed.transfers);
+          setTransfersTotal(parsed.totalTransfers);
         }
       } catch (error) {
         console.error('Failed to fetch transfers:', error);
       }
       setLoading(false);
     };
-    fetchTransfers();
+    void fetchTransfers();
   }, [address, handlerUrl, activeTab, transfersPage]);
 
   const decimals = tokenInfo?.decimals ?? contractData.decimals ?? 18;
@@ -529,13 +644,13 @@ export default function TokenContractView({
             <div className="bg-background-tertiary rounded-lg p-3 md:p-4">
               <div className="text-xs md:text-sm text-text-secondary mb-1">Holders</div>
               <div className="text-sm md:text-base font-semibold text-text-primary">
-                {tokenInfo?.holderCount?.toLocaleString() ?? '-'}
+                {tokenInfo ? tokenInfo.holderCount.toLocaleString() : '-'}
               </div>
             </div>
             <div className="bg-background-tertiary rounded-lg p-3 md:p-4">
               <div className="text-xs md:text-sm text-text-secondary mb-1">Transfers</div>
               <div className="text-sm md:text-base font-semibold text-text-primary">
-                {tokenInfo?.transferCount?.toLocaleString() ?? '-'}
+                {tokenInfo ? tokenInfo.transferCount.toLocaleString() : '-'}
               </div>
             </div>
             <div className="bg-background-tertiary rounded-lg p-3 md:p-4">
@@ -543,7 +658,7 @@ export default function TokenContractView({
                 {isNFT ? 'Standard' : 'Decimals'}
               </div>
               <div className="text-sm md:text-base font-semibold text-text-primary">
-                {isNFT ? (tokenStandard?.replace(/^ERC-/, 'QRC-') ?? '-') : decimals}
+                {isNFT ? tokenStandard.replace(/^ERC-/, 'QRC-') : decimals}
               </div>
             </div>
           </div>
@@ -710,7 +825,7 @@ export default function TokenContractView({
                     <div className="text-xs md:text-sm text-text-secondary">Transaction Fee</div>
                     <div className="text-sm text-text-secondary">
                       {(() => {
-                        if (!creationTx?.GasUsed || !creationTx?.GasPrice) return '-';
+                        if (!creationTx?.GasUsed || !creationTx.GasPrice) return '-';
                         const [formattedFee, feeUnit] = formatAmount(
                           `0x${(BigInt(creationTx.GasUsed) * BigInt(creationTx.GasPrice)).toString(16)}`
                         );
@@ -752,7 +867,7 @@ export default function TokenContractView({
                   inputMode="numeric"
                   placeholder="e.g. 1"
                   value={holderTokenIDInput}
-                  onChange={(e) => setHolderTokenIDInput(e.target.value.replace(/[^0-9]/g, ''))}
+                  onChange={(e) => { setHolderTokenIDInput(e.target.value.replace(/[^0-9]/g, '')); }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       // Filter + page reset in one URL write so Back
@@ -918,7 +1033,7 @@ export default function TokenContractView({
                     <div className="flex gap-2">
                       <button
                         aria-label="Go to previous page"
-                        onClick={() => setHoldersPage(Math.max(0, holdersPage - 1))}
+                        onClick={() => { setHoldersPage(Math.max(0, holdersPage - 1)); }}
                         disabled={holdersPage === 0}
                         className="px-3 py-1 rounded bg-surface-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-surface-3"
                       >
@@ -926,7 +1041,7 @@ export default function TokenContractView({
                       </button>
                       <button
                         aria-label="Go to next page"
-                        onClick={() => setHoldersPage(holdersPage + 1)}
+                        onClick={() => { setHoldersPage(holdersPage + 1); }}
                         disabled={(holdersPage + 1) * limit >= holdersTotal}
                         className="px-3 py-1 rounded bg-surface-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-surface-3"
                       >
@@ -1057,7 +1172,7 @@ export default function TokenContractView({
                     <div className="flex gap-2">
                       <button
                         aria-label="Go to previous page"
-                        onClick={() => setTokensPage(Math.max(0, tokensPage - 1))}
+                        onClick={() => { setTokensPage(Math.max(0, tokensPage - 1)); }}
                         disabled={tokensPage === 0}
                         className="px-3 py-1 rounded bg-surface-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-surface-3"
                       >
@@ -1065,7 +1180,7 @@ export default function TokenContractView({
                       </button>
                       <button
                         aria-label="Go to next page"
-                        onClick={() => setTokensPage(tokensPage + 1)}
+                        onClick={() => { setTokensPage(tokensPage + 1); }}
                         disabled={(tokensPage + 1) * limit >= tokensTotal}
                         className="px-3 py-1 rounded bg-surface-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-surface-3"
                       >
@@ -1186,7 +1301,7 @@ export default function TokenContractView({
                     <div className="flex gap-2">
                       <button
                         aria-label="Go to previous page"
-                        onClick={() => setTransfersPage(Math.max(0, transfersPage - 1))}
+                        onClick={() => { setTransfersPage(Math.max(0, transfersPage - 1)); }}
                         disabled={transfersPage === 0}
                         className="px-3 py-1 rounded bg-surface-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-surface-3"
                       >
@@ -1194,7 +1309,7 @@ export default function TokenContractView({
                       </button>
                       <button
                         aria-label="Go to next page"
-                        onClick={() => setTransfersPage(transfersPage + 1)}
+                        onClick={() => { setTransfersPage(transfersPage + 1); }}
                         disabled={(transfersPage + 1) * limit >= transfersTotal}
                         className="px-3 py-1 rounded bg-surface-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-surface-3"
                       >

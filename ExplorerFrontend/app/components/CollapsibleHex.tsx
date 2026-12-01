@@ -31,7 +31,7 @@ export default function CollapsibleHex({ label, hex, copyLabel = 'Copy hex' }: C
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
-                        onClick={() => setExpanded(e => !e)}
+                        onClick={() => { setExpanded(e => !e); }}
                         aria-expanded={expanded}
                         className="inline-flex items-center px-3 py-1.5 rounded-lg
                                    bg-card-gradient border border-border hover:border-accent

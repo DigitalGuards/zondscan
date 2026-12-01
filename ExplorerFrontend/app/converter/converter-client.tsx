@@ -69,7 +69,7 @@ function Converter(): JSX.Element {
                 type="text"
                 inputMode="decimal"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => { setAmount(e.target.value); }}
                 placeholder={`Enter amount in ${unitLabel(fromUnit)}`}
                 className={INPUT_CLASSES}
               />
@@ -87,7 +87,7 @@ function Converter(): JSX.Element {
                 <select
                   id="from-unit"
                   value={fromUnit}
-                  onChange={(e) => setFromUnit(parseUnit(e.target.value))}
+                  onChange={(e) => { setFromUnit(parseUnit(e.target.value)); }}
                   className={INPUT_CLASSES}
                 >
                   {UNITS.map((unit) => (
@@ -128,7 +128,7 @@ function Converter(): JSX.Element {
                 <select
                   id="to-unit"
                   value={toUnit}
-                  onChange={(e) => setToUnit(parseUnit(e.target.value))}
+                  onChange={(e) => { setToUnit(parseUnit(e.target.value)); }}
                   className={INPUT_CLASSES}
                 >
                   {UNITS.map((unit) => (

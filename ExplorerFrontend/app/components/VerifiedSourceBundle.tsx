@@ -198,7 +198,7 @@ function SourceFilePanel({
         <div className="flex shrink-0 gap-2">
           <button
             type="button"
-            onClick={() => setExpanded((current) => !current)}
+            onClick={() => { setExpanded((current) => !current); }}
             aria-expanded={expanded}
             className="inline-flex items-center px-3 py-1.5 rounded-lg bg-card-gradient border border-border hover:border-accent text-sm text-text-secondary hover:text-accent transition-colors"
           >

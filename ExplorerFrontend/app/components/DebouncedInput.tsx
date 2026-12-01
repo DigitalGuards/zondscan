@@ -44,7 +44,7 @@ export default function DebouncedInput({
       onChangeRef.current(value);
     }, debounce);
 
-    return () => clearTimeout(timeout);
+    return () => { clearTimeout(timeout); };
   }, [value, initialValue, debounce]);
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>): void => {

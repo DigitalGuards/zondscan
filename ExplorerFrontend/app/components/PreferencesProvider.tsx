@@ -57,7 +57,7 @@ export function usePreferences() {
 function subscribeSystemTheme(listener: () => void) {
   const media = window.matchMedia('(prefers-color-scheme: dark)');
   media.addEventListener('change', listener);
-  return () => media.removeEventListener('change', listener);
+  return () => { media.removeEventListener('change', listener); };
 }
 
 export function useResolvedTheme() {
@@ -106,7 +106,7 @@ export default function PreferencesProvider({ children }: { children: React.Reac
     };
     applyTheme();
     media.addEventListener('change', applyTheme);
-    return () => media.removeEventListener('change', applyTheme);
+    return () => { media.removeEventListener('change', applyTheme); };
   }, [current.preferences.theme, current.ready]);
 
   useEffect(() => {

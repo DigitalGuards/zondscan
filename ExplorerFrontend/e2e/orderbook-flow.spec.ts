@@ -233,7 +233,7 @@ for (const width of [320, 390, 640, 1440]) {
         name: 'Daily net buy volume, last 30 days',
       })
     ).toBeVisible();
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => { window.scrollTo(0, 0); });
     await page.screenshot({
       path: testInfo.outputPath(`orderbook-${width}-dark.png`),
       fullPage: true,
@@ -247,7 +247,7 @@ for (const width of [320, 390, 640, 1440]) {
       style: 'nextjs-portal { display: none !important; }',
     });
     await page.setViewportSize({ width, height: 1000 });
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => { window.scrollTo(0, 0); });
     await page.screenshot({
       path: testInfo.outputPath(`orderbook-${width}-light.png`),
       fullPage: true,

@@ -5,6 +5,7 @@ import { CheckIcon, InformationCircleIcon, LinkIcon } from '@heroicons/react/24/
 import { useSearchParams } from 'next/navigation';
 import axios from 'axios';
 import config from '../../config';
+import { isRecord } from '../lib/guards';
 import { setUrlParams } from '../lib/use-url-param';
 import { NATIVE_UNIT } from '../lib/helpers';
 import {
@@ -150,7 +151,7 @@ export default function StakingCalculatorClient(): JSX.Element {
   // Mirror the scenario into the URL once the user actually changes something,
   // so the page stays linkable without rewriting the URL on every page view.
   const [touched, setTouched] = useState(false);
-  const touch = useCallback(() => setTouched(true), []);
+  const touch = useCallback(() => { setTouched(true); }, []);
 
   useEffect(() => {
     if (!touched) return;
@@ -169,25 +170,35 @@ export default function StakingCalculatorClient(): JSX.Element {
     const load = async (): Promise<void> => {
       try {
         const [statsRes, overviewRes] = await Promise.all([
-          axios.get<ValidatorStats>(`${config.handlerUrl}/validators/stats`, { timeout: 15000 }),
-          axios.get<{ circulating?: string; currentPrice?: number }>(
-            `${config.handlerUrl}/overview`,
-            { timeout: 15000 },
-          ),
+          axios.get<unknown>(`${config.handlerUrl}/validators/stats`, { timeout: 15000 }),
+          axios.get<unknown>(`${config.handlerUrl}/overview`, { timeout: 15000 }),
         ]);
         if (cancelled) return;
 
-        const stats = statsRes.data;
+        const statsRaw = isRecord(statsRes.data) ? statsRes.data : {};
+        const overviewRaw = isRecord(overviewRes.data) ? overviewRes.data : {};
+        const stats: ValidatorStats = {
+          activeCount: typeof statsRaw.activeCount === 'number' ? statsRaw.activeCount : 0,
+          totalStaked: typeof statsRaw.totalStaked === 'string' ? statsRaw.totalStaked : '0',
+          currentEpoch: typeof statsRaw.currentEpoch === 'string' ? statsRaw.currentEpoch : '',
+        };
+        const rawCirculating =
+          typeof overviewRaw.circulating === 'string' || typeof overviewRaw.circulating === 'number'
+            ? Number(overviewRaw.circulating)
+            : 0;
+        const currentPrice =
+          typeof overviewRaw.currentPrice === 'number' ? overviewRaw.currentPrice : 0;
+
         // totalStaked is Shor-denominated; derive the validator count from it
         // so a partially-slashed set still lands on a sane number.
         const stakedQuanta = Number(BigInt(stats.totalStaked || '0') / SHOR_PER_QUANTA);
         const derived = stats.activeCount || quantaToValidators(stakedQuanta) || FALLBACK.validators;
-        const circulating = Number(overviewRes.data.circulating || 0) || FALLBACK.circulatingSupply;
+        const circulating = rawCirculating || FALLBACK.circulatingSupply;
 
         const next: NetworkSnapshot = {
           validators: derived,
           circulatingSupply: circulating,
-          priceUsd: overviewRes.data.currentPrice || 0,
+          priceUsd: currentPrice,
           epoch: stats.currentEpoch || '',
         };
         setSnapshot(next);
@@ -262,7 +273,7 @@ export default function StakingCalculatorClient(): JSX.Element {
       .writeText(url.toString())
       .then(() => {
         setCopied(true);
-        window.setTimeout(() => setCopied(false), 2000);
+        window.setTimeout(() => { setCopied(false); }, 2000);
       })
       .catch(() => {
         // Clipboard access can be denied; the URL bar still carries the state.
@@ -323,7 +334,7 @@ export default function StakingCalculatorClient(): JSX.Element {
             {isDirty ? (
               <button
                 type="button"
-                onClick={() => applySnapshot(snapshot)}
+                onClick={() => { applySnapshot(snapshot); }}
                 className="text-[11px] font-medium text-accent hover:text-accent-hover transition-colors"
               >
                 Reset to live
@@ -470,7 +481,7 @@ export default function StakingCalculatorClient(): JSX.Element {
           <div className="pt-1">
             <button
               type="button"
-              onClick={() => setShowAssumptions((v) => !v)}
+              onClick={() => { setShowAssumptions((v) => !v); }}
               aria-expanded={showAssumptions}
               className="text-xs font-medium text-accent hover:text-accent-hover transition-colors"
             >
@@ -504,7 +515,7 @@ export default function StakingCalculatorClient(): JSX.Element {
                   min={0}
                   step={1_000_000}
                   value={supply}
-                  onChange={(e) => setSupply(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(e) => { setSupply(Math.max(0, Number(e.target.value) || 0)); }}
                   className={INPUT_CLASSES}
                 />
               </Field>
@@ -515,7 +526,7 @@ export default function StakingCalculatorClient(): JSX.Element {
                   min={0}
                   step={0.01}
                   value={price}
-                  onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(e) => { setPrice(Math.max(0, Number(e.target.value) || 0)); }}
                   className={INPUT_CLASSES}
                 />
               </Field>

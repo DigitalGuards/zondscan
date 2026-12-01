@@ -10,16 +10,17 @@ import { useQuery } from '@tanstack/react-query';
 import type { BlocksResponse } from '@/app/types';
 import { useRouter } from 'next/navigation';
 import { truncateHash } from '../../lib/helpers';
+import { parseBlocksResponse } from '../../lib/listResponses';
 import SearchBar from '../../components/SearchBar';
 import Pagination from '../../components/Pagination';
 
 const ITEMS_PER_PAGE = 10;
 
 const fetchBlocks = async (page: string): Promise<BlocksResponse> => {
-  const response = await axios.get<BlocksResponse>(
+  const response = await axios.get<unknown>(
     `${config.handlerUrl}/blocks?page=${page}&limit=${ITEMS_PER_PAGE}`
   );
-  return response.data;
+  return parseBlocksResponse(response.data);
 };
 
 const formatBlockNumber = (number: string | number): number => {
@@ -42,7 +43,7 @@ export default function BlocksClient({ initialData, initialPage }: BlocksClientP
   // appear without a manual reload. Later pages are historical and stay
   // static so users mid-scroll on /blocks/57 don't get the rug pulled.
   const isHead = initialPage === '1';
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isError, error } = useQuery({
     queryKey: ['blocks', initialPage],
     queryFn: () => fetchBlocks(initialPage),
     staleTime: isHead ? 0 : 60000,
@@ -52,7 +53,7 @@ export default function BlocksClient({ initialData, initialPage }: BlocksClientP
     refetchIntervalInBackground: false,
   });
 
-  const totalPages = data ? Math.min(Math.ceil(data.total / ITEMS_PER_PAGE), 300) : 300;
+  const totalPages = Math.min(Math.ceil(data.total / ITEMS_PER_PAGE), 300);
 
   const goToNextPage = (): void => {
     router.push(`/blocks/${Math.min(currentPage + 1, totalPages)}`);
@@ -98,36 +99,13 @@ export default function BlocksClient({ initialData, initialPage }: BlocksClientP
               </tr>
             </thead>
             <tbody>
-              {isLoading ? (
-                Array.from({ length: ITEMS_PER_PAGE }).map((_, i) => (
-                  <tr key={i} className="border-b border-border last:border-b-0">
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-16 skeleton" />
-                    </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">
-                      <div className="h-4 w-24 skeleton" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-8 skeleton" />
-                    </td>
-                    <td className="px-4 py-3 hidden lg:table-cell">
-                      <div className="h-4 w-20 skeleton" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-4 w-16 skeleton" />
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell">
-                      <div className="h-4 w-16 skeleton" />
-                    </td>
-                  </tr>
-                ))
-              ) : isError ? (
+              {isError ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-error">
                     {error instanceof Error ? error.message : 'Failed to load blocks'}
                   </td>
                 </tr>
-              ) : !data?.blocks?.length ? (
+              ) : !data.blocks.length ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-text-muted">
                     No blocks found.
@@ -159,7 +137,7 @@ export default function BlocksClient({ initialData, initialPage }: BlocksClientP
                         </span>
                       </td>
                       <td className="px-4 py-3 text-text-secondary tabular-nums">
-                        {block.transactions?.length ?? 0}
+                        {block.transactions.length}
                       </td>
                       <td className="px-4 py-3 hidden lg:table-cell whitespace-nowrap">
                         {activity ? (

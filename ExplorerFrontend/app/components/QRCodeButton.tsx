@@ -25,7 +25,7 @@ export default function QRCodeButton({ address }: QRCodeButtonProps): JSX.Elemen
     <div className="inline-block">
       <button
         ref={triggerRef}
-        onClick={() => setIsModalOpen(true)}
+        onClick={() => { setIsModalOpen(true); }}
         className="inline-flex items-center px-3 py-1.5 rounded-lg
                   bg-card-gradient border border-border hover:border-accent
                   transition-all duration-300 group ml-2"

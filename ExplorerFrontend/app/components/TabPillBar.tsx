@@ -49,7 +49,7 @@ export default function TabPillBar<T extends string>({
             role="tab"
             aria-selected={active}
             aria-controls={withPanelIds ? `tabpanel-${tab.key}` : undefined}
-            onClick={() => onSelect(tab.key)}
+            onClick={() => { onSelect(tab.key); }}
             type="button"
             className={`whitespace-nowrap shrink-0 rounded-lg px-3 md:px-4 py-1.5 md:py-2 text-xs md:text-sm font-medium border transition-colors ${
               active

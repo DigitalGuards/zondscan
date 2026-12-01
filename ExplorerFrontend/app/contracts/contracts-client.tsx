@@ -1,6 +1,6 @@
 'use client';
 
-import { isOneOf } from '../lib/guards';
+import { isOneOf, isRecord } from '../lib/guards';
 import { parseContractsResponse, type ListedContract as ContractData } from '../lib/listResponses';
 
 import AddressText from '../components/AddressText';
@@ -76,7 +76,7 @@ function TabButton({
       id={`contracts-tab-${tab}`}
       aria-selected={active}
       aria-controls="contracts-tabpanel"
-      onClick={() => onSelect(tab)}
+      onClick={() => { onSelect(tab); }}
       className={`px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${
         active
           ? 'bg-accent text-background border border-accent font-semibold'
@@ -150,7 +150,7 @@ export default function ContractsClient({ initialData, totalContracts }: Contrac
   const [pageParam, setPageParam] = useUrlIntParam('page', 1, { history: 'push' });
   // 1-based in the URL for readability; 0-based for the fetch + render math.
   const currentPage = pageParam - 1;
-  const setCurrentPage = useCallback((p: number) => setPageParam(p + 1), [setPageParam]);
+  const setCurrentPage = useCallback((p: number) => { setPageParam(p + 1); }, [setPageParam]);
   // ?q is authoritative (mount, Back/Forward); the input keeps a local
   // mirror so typing stays responsive while the URL write debounces.
   const [searchQuery] = useUrlParam('q', '');
@@ -182,11 +182,11 @@ export default function ContractsClient({ initialData, totalContracts }: Contrac
   useEffect(() => {
     let cancelled = false;
     axios
-      .get(`${config.handlerUrl}/contracts/counts`)
+      .get<unknown>(`${config.handlerUrl}/contracts/counts`)
       .then((r) => {
         if (cancelled) return;
         const d = r.data;
-        if (!d || typeof d !== 'object') return;
+        if (!isRecord(d)) return;
         setTabCounts({
           erc20: typeof d.erc20 === 'number' ? d.erc20 : undefined,
           erc721: typeof d.erc721 === 'number' ? d.erc721 : undefined,
@@ -232,10 +232,8 @@ export default function ContractsClient({ initialData, totalContracts }: Contrac
       const response = await axios.get<unknown>(`${config.handlerUrl}/contracts`, { params });
 
       const parsed = parseContractsResponse(response.data);
-      if (parsed.response) {
-        setContracts(parsed.response);
-        setTotal(parsed.total);
-      }
+      setContracts(parsed.response);
+      setTotal(parsed.total);
     } catch (error) {
       console.error('Error fetching contracts:', error);
       setContracts([]);
@@ -258,7 +256,7 @@ export default function ContractsClient({ initialData, totalContracts }: Contrac
       if (window.location.pathname !== scheduledPath) return;
       setUrlParams({ q: searchInput || null, page: null }, 'replace');
     }, 300);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); };
   }, [searchInput, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(total / ITEMS_PER_PAGE));
@@ -275,9 +273,9 @@ export default function ContractsClient({ initialData, totalContracts }: Contrac
   // within one commit, same shape as the old debounce timer.
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchContracts(safePage, searchQuery, activeTab);
+      void fetchContracts(safePage, searchQuery, activeTab);
     }, 0);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); };
   }, [activeTab, searchQuery, safePage, fetchContracts]);
 
   return (
@@ -350,7 +348,7 @@ export default function ContractsClient({ initialData, totalContracts }: Contrac
                 : 'Search by token name or address...'
             }
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            onChange={(e) => { setSearchInput(e.target.value); }}
             className="w-full p-3 pl-10 bg-surface-2 border border-border rounded-lg text-text-secondary placeholder-text-muted focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent"
           />
         </div>
@@ -370,7 +368,7 @@ export default function ContractsClient({ initialData, totalContracts }: Contrac
       >
         {loading ? (
           <div className="p-4 space-y-4">
-            {[...Array(5)].map((_, i) => (
+            {Array.from({ length: 5 }, (_, i) => (
               <div key={i} className="h-16 skeleton" />
             ))}
           </div>
@@ -389,7 +387,7 @@ export default function ContractsClient({ initialData, totalContracts }: Contrac
         <div className="mt-6 flex flex-wrap justify-center items-center gap-2">
           <button
             aria-label="Go to previous page"
-            onClick={() => setCurrentPage(Math.max(0, safePage - 1))}
+            onClick={() => { setCurrentPage(Math.max(0, safePage - 1)); }}
             disabled={safePage === 0}
             className="px-3 py-1.5 rounded-lg bg-surface-2 text-text-secondary border border-border hover:border-accent disabled:opacity-50 disabled:hover:border-border text-sm"
           >
@@ -416,7 +414,7 @@ export default function ContractsClient({ initialData, totalContracts }: Contrac
               <button
                 key={i}
                 aria-label={`Go to page ${pageNum + 1}`}
-                onClick={() => setCurrentPage(pageNum)}
+                onClick={() => { setCurrentPage(pageNum); }}
                 className={`w-8 h-8 rounded-lg text-sm ${
                   safePage === pageNum
                     ? 'bg-accent text-background font-semibold'
@@ -430,7 +428,7 @@ export default function ContractsClient({ initialData, totalContracts }: Contrac
 
           <button
             aria-label="Go to next page"
-            onClick={() => setCurrentPage(Math.min(totalPages - 1, safePage + 1))}
+            onClick={() => { setCurrentPage(Math.min(totalPages - 1, safePage + 1)); }}
             disabled={safePage >= totalPages - 1}
             className="px-3 py-1.5 rounded-lg bg-surface-2 text-text-secondary border border-border hover:border-accent disabled:opacity-50 disabled:hover:border-border text-sm"
           >
