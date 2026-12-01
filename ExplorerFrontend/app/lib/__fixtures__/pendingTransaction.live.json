@@ -1,0 +1,24 @@
+{
+  "transaction": {
+    "lastSeen": 1796119014,
+    "createdAt": 1796118993,
+    "accessList": null,
+    "blockHash": null,
+    "blockNumber": null,
+    "chainId": "0x301825",
+    "from": "Q1eFb62e6Fcf5D50Fb815806B775a02578308106a5f41dBFeE9d5b54631D3fB0638e78673C26F27dD929610D4627E609a4da3F378E4AD73fBc059EEBF59cCE378",
+    "gas": "0xe658",
+    "gasPrice": "0x861c469d",
+    "hash": "0x1285359a9c2d98180d99ed022c175a3f7d865f531bfb8a0289e415b483a67b09",
+    "input": "0x1896f70a76ca8ecb1e39d0bcb9a8d46a34c1b3a8e9d78751de888dd384f50d3a9a562aed0000000000000000000000000000000000000000000000000000000000000000a4579f0bb487d800067dfcb946f8c29a265a329d7d3cfd5b776a83c8d649841b990f014a8ae1546901a5c7be04e4f8b1993c34ce50fe685f4bf58a8be0539029",
+    "maxFeePerGas": "0x861c469d",
+    "maxPriorityFeePerGas": "0x861c468f",
+    "nonce": "0x10",
+    "publicKey": "",
+    "to": "Qcfc5f3242cE7d413F308D4181fd45D441d535298d78fd2d26833c2650408f636B46590dc10D23221480eFac958705Ba6C266eEB16B5aeafA64202715Adc84424",
+    "transactionIndex": null,
+    "type": "0x2",
+    "value": "0x0",
+    "status": "pending"
+  }
+}

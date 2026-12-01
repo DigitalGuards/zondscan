@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import axios from 'axios';
 import { isRecord } from './guards';
 import { fetchPendingTransactionStatus, pendingStatusPollInterval } from './pendingTransaction';
@@ -48,7 +50,7 @@ it('keeps network failures and malformed responses unavailable', async () => {
 });
 
 it('preserves pending data and recipient metadata for server and client callers', async () => {
-  const transaction = { hash, status: 'pending' };
+  const transaction = { hash, status: 'pending', accessList: [] };
   const targetContract = { name: 'Example' };
   get.mockResolvedValueOnce({ data: { transaction, targetContract } });
   expect(await fetchPendingTransactionStatus(hash)).toEqual({
@@ -57,4 +59,28 @@ it('preserves pending data and recipient metadata for server and client callers'
     targetContract,
   });
   expect(pendingStatusPollInterval('pending')).toBe(5000);
+});
+
+it('accepts a real waiting transaction with null accessList, blockNumber, blockHash and transactionIndex', async () => {
+  // Captured from the live /api/pending-transactions answer on 2026-12-01.
+  const live: unknown = JSON.parse(
+    readFileSync(join(__dirname, '__fixtures__/pendingTransaction.live.json'), 'utf8')
+  );
+  expect(live).toMatchObject({
+    transaction: { accessList: null, blockNumber: null, blockHash: null, transactionIndex: null },
+  });
+  get.mockResolvedValueOnce({ data: live });
+  const result = await fetchPendingTransactionStatus(hash);
+  expect(result.status).toBe('pending');
+  expect(result.transaction?.accessList).toEqual([]);
+  expect(result.transaction?.blockNumber).toBeUndefined();
+  expect(result.transaction?.lastSeen).toBe(1796119014);
+});
+
+it('still rejects values the backend never sends', async () => {
+  const base = { hash, status: 'pending' };
+  for (const bad of [{ accessList: 'x' }, { blockNumber: 5 }, { blockHash: '0x1' }, { lastSeen: '1' }]) {
+    get.mockResolvedValueOnce({ data: { transaction: { ...base, ...bad } } });
+    expect((await fetchPendingTransactionStatus(hash)).status).toBe('unavailable');
+  }
 });

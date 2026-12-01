@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { notFound, redirect } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import TransactionPage from './page';
 
 jest.mock('server-only', () => ({}));
 
 jest.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: jest.fn(), refresh: jest.fn() }),
   notFound: jest.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   }),
@@ -34,12 +35,12 @@ it('keeps upstream failure distinct from transaction absence', async () => {
   expect(html).not.toContain('Transaction Not Found');
 });
 
-it('lets a confirmed 404 reach the framework not-found boundary', async () => {
+it('shows the waiting state for a well-formed hash the explorer does not know yet', async () => {
   global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 404 });
-  await expect(TransactionPage({ params: Promise.resolve({ query: hash }) })).rejects.toThrow(
-    'NEXT_NOT_FOUND'
+  const html = renderToStaticMarkup(
+    await TransactionPage({ params: Promise.resolve({ query: hash }) })
   );
-  expect(notFound).toHaveBeenCalled();
+  expect(html).toContain('Waiting for the network to pick this transaction up');
 });
 
 const OWNER =
@@ -94,12 +95,13 @@ it('says when a QNS name hash has no published name', async () => {
   expect(html).toContain('Name not published');
 });
 
-it('reaches not-found when the hash matches no block or QNS name', async () => {
+it('waits when the hash matches no transaction, block or QNS name', async () => {
   global.fetch = fetchByPath(
     json(404, { error: 'block not found' }),
     json(404, { error: 'QNS node has no owner' })
   ) as unknown as typeof fetch;
-  await expect(TransactionPage({ params: Promise.resolve({ query: hash }) })).rejects.toThrow(
-    'NEXT_NOT_FOUND'
+  const html = renderToStaticMarkup(
+    await TransactionPage({ params: Promise.resolve({ query: hash }) })
   );
+  expect(html).toContain('Waiting for the network to pick this transaction up');
 });
