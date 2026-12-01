@@ -1,6 +1,6 @@
-import { redirect } from 'next/navigation';
+import { permanentRedirect } from 'next/navigation';
 
 /** The list lives at /epochs/<page>. The bare address leads to the first page. */
 export default function EpochsIndexPage(): never {
-  redirect('/epochs/1');
+  permanentRedirect('/epochs/1');
 }
