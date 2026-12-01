@@ -32,14 +32,25 @@ function isContractMeta(value: unknown): value is ContractMeta {
   );
 }
 
-function isPendingTransactionRecord(value: unknown): value is PendingTransaction {
+/**
+ * The backend sends accessList and blockNumber as JSON null for a waiting
+ * transaction (nil slice, nil interface), so both may be null on the wire.
+ */
+type PendingTransactionWire = Omit<PendingTransaction, 'accessList' | 'blockNumber'> & {
+  accessList?: unknown[] | null;
+  blockNumber?: string | null;
+};
+
+function isPendingTransactionRecord(value: unknown): value is PendingTransactionWire {
   return (
     isRecord(value) &&
     typeof value.hash === 'string' &&
     (value.status === 'pending' || value.status === 'mined' || value.status === 'dropped') &&
-    (value.accessList === undefined || isArray(value.accessList)) &&
+    (value.accessList === undefined || value.accessList === null || isArray(value.accessList)) &&
     (value.blockHash === undefined || value.blockHash === null) &&
-    isOptionalString(value.blockNumber) &&
+    (value.blockNumber === undefined ||
+      value.blockNumber === null ||
+      typeof value.blockNumber === 'string') &&
     isOptionalString(value.chainId) &&
     isOptionalString(value.from) &&
     isOptionalString(value.gas) &&
@@ -69,7 +80,12 @@ export async function fetchPendingTransactionStatus(hash: string): Promise<Pendi
       const targetContract = isContractMeta(payload?.targetContract)
         ? payload.targetContract
         : undefined;
-      return { status: 'pending', transaction: rawTx, targetContract };
+      const transaction: PendingTransaction = {
+        ...rawTx,
+        accessList: rawTx.accessList ?? [],
+        blockNumber: rawTx.blockNumber ?? undefined,
+      };
+      return { status: 'pending', transaction, targetContract };
     }
     return { status: 'unavailable' };
   } catch (error) {
