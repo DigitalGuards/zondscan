@@ -405,6 +405,62 @@ describe('QNS address page loading', () => {
       'invalid-recorded'
     );
   });
+
+  it('preserves hex transaction timestamps, internal call fields, and contract totalSupply', async () => {
+    const payload = {
+      ...aggregatePayload(),
+      transactions_by_address: [
+        {
+          InOut: 0,
+          TxType: '0x2',
+          TxHash: '0xaa33ad553649637ac54d9c7761c12d62726a729edc8e658f5528f1d7738042b6',
+          TimeStamp: '0x6b0fbcc8',
+          Amount: '0.000000000000000000',
+          BlockNumber: '93508',
+        },
+      ],
+      internal_transactions_by_address: [
+        {
+          Type: 'CALL',
+          CallType: 'call',
+          Hash: '0x290777a90cb2a80e4aa51d65972fa9240d645818ee6491d7c3e2acb9c52f1553',
+          From: CHECKSUMMED_ADDRESS,
+          To: CHECKSUMMED_ADDRESS,
+          Input: '0x',
+          Output: '0x',
+          Value: 2.23875,
+          Gas: '0x15a73',
+          GasUsed: '0x5208',
+          AddressFunctionIdentifier: '',
+          AmountFunctionIdentifier: '0x0',
+          BlockTimestamp: '0x6afaf4b4',
+          TraceAddress: [1, 0],
+        },
+      ],
+      contract_code: {
+        address: CHECKSUMMED_ADDRESS,
+        contractCode: '',
+        isToken: true,
+        totalSupply: '1000000000000000000000',
+        verified: false,
+      },
+    };
+    const result = await loadAddressPageData(CHECKSUMMED_ADDRESS, '/handler', () =>
+      Promise.resolve(jsonResponse(200, payload))
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error('expected address data');
+    expect(result.addressData.transactions_by_address[0]?.TimeStamp).toBe(0x6b0fbcc8);
+    expect(result.addressData.internal_transactions_by_address[0]).toMatchObject({
+      Type: 'CALL',
+      Gas: '0x15a73',
+      GasUsed: '0x5208',
+      Output: '0x',
+      BlockTimestamp: 0x6afaf4b4,
+    });
+    expect(result.addressData.contract_code?.totalSupply).toBe('1000000000000000000000');
+  });
 });
 
 describe('resolveQnsName error boundaries', () => {
