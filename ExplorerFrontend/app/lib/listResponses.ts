@@ -118,7 +118,11 @@ function parseBlockItem(raw: unknown): Block | null {
   const ts =
     typeof raw.timestamp === 'number' || typeof raw.timestamp === 'string' ? raw.timestamp : 0;
   const transactions = isArray(raw.transactions)
-    ? raw.transactions.filter((t): t is string => typeof t === 'string')
+    ? raw.transactions.flatMap((t) => {
+        if (typeof t === 'string') return [t];
+        if (isRecord(t) && typeof t.hash === 'string') return [t.hash];
+        return [];
+      })
     : [];
   return {
     number: num,

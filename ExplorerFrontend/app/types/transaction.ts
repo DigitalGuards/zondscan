@@ -49,18 +49,18 @@ export type Transaction = BaseTransaction & OptionalTransactionFields;
  * Base internal transaction fields
  */
 interface BaseInternalTransaction {
-  Type: number;
+  Type: string | number;
   CallType: string;
   Hash: string;
   From: string;
   To: string;
   Input: string;
-  Output: number;
+  Output: string | number;
   Value: number;
-  Gas: number;
-  GasUsed: number;
+  Gas: string | number;
+  GasUsed: string | number;
   AddressFunctionIdentifier: string;
-  AmountFunctionIdentifier: number;
+  AmountFunctionIdentifier: string | number;
   BlockTimestamp: number;
 }
 
@@ -68,6 +68,7 @@ interface BaseInternalTransaction {
  * Additional fields for internal transactions
  */
 interface OptionalInternalTransactionFields {
+  ValueWei?: string;
   TraceAddress: Array<number | string>;
   [key: string]: string | number | Array<number | string> | undefined;
 }

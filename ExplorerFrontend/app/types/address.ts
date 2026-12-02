@@ -48,6 +48,7 @@ export interface ContractData {
   decimals: number;
   name: string;
   symbol: string;
+  totalSupply?: string;
   updatedAt: string;
 
   /** Phase 3a: off-chain collection metadata fetched from contractURI()

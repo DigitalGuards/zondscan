@@ -354,6 +354,9 @@ export default async function TransactionPage({ params }: PageProps): Promise<JS
         </div>
       );
     }
+    // The answer stays HTTP 404 for crawlers. The segment's not-found.tsx shows
+    // a waiting view that checks again, because the syncer may not have read
+    // the transaction from the node's pool yet.
     notFound();
   }
   return <TransactionView transaction={transaction} />;

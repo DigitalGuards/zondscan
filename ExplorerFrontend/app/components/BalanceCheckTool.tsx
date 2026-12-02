@@ -8,6 +8,36 @@ import { isRecord } from '../lib/guards';
 import { NATIVE_UNIT, toFixed } from '../lib/helpers';
 import { canonicalizeQrlAddress } from '../lib/qrlAddress';
 
+export type BalanceLookupOutcome =
+    | { ok: true; formatted: string }
+    | { ok: false; error: string };
+
+export function parseBalanceResponse(data: unknown): BalanceLookupOutcome {
+    const rawBalance = isRecord(data) ? data.balance : undefined;
+    const numericBalance =
+        typeof rawBalance === 'number' && Number.isFinite(rawBalance) && rawBalance >= 0
+            ? rawBalance
+            : typeof rawBalance === 'string' &&
+                rawBalance.trim() !== '' &&
+                Number.isFinite(Number(rawBalance)) &&
+                Number(rawBalance) >= 0
+              ? rawBalance.trim()
+              : null;
+
+    if (numericBalance !== null) {
+        return { ok: true, formatted: `${toFixed(numericBalance)} ${NATIVE_UNIT}` };
+    }
+    return {
+        ok: false,
+        error:
+            typeof rawBalance === 'string' &&
+            rawBalance.trim() !== '' &&
+            rawBalance !== 'header not found'
+                ? rawBalance
+                : 'Address not found on the blockchain',
+    };
+}
+
 export default function BalanceCheckTool(): JSX.Element {
     const [address, setAddress] = useState<string>('');
     const [balance, setBalance] = useState<string | null>(null);
@@ -40,17 +70,13 @@ export default function BalanceCheckTool(): JSX.Element {
                     }
                 }
             );
-            const rawBalance =
-                isRecord(response.data) && typeof response.data.balance === 'string'
-                    ? response.data.balance
-                    : 'header not found';
-
-            if (rawBalance !== "header not found") {
-                setBalance(`${toFixed(rawBalance)} ${NATIVE_UNIT}`);
+            const outcome = parseBalanceResponse(response.data);
+            if (outcome.ok) {
+                setBalance(outcome.formatted);
                 setError(null);
             } else {
                 setBalance(null);
-                setError("Address not found on the blockchain");
+                setError(outcome.error);
             }
         } catch (err) {
             console.error('Error fetching balance:', err);

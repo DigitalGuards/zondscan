@@ -324,6 +324,7 @@ function parseContractData(raw: unknown): ContractData | null {
     'creationBlockNumber',
     'creationBlockHash',
     'chainId',
+    'totalSupply',
     'tokenStandard',
     'metadataURI',
     'metadataName',

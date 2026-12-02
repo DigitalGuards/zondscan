@@ -140,8 +140,6 @@ export function DownloadBtnInternal({ data, fileName, getData }: DownloadBtnInte
         try {
           if (['Value', 'Gas', 'GasUsed', 'AmountFunctionIdentifier'].includes(key)) {
             convertedItem[key] = Number(value);
-          } else if (key === 'Type' && typeof value === 'string') {
-            convertedItem[key] = atob(value);
           } else if (key === 'BlockTimestamp') {
             convertedItem[key] = formatTimestamp(Number(value));
           } else if (['AddressFunctionIdentifier', 'From', 'To', 'Hash'].includes(key)) {
